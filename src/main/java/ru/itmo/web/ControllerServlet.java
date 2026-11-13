@@ -1,0 +1,68 @@
+package ru.itmo.web;
+
+import javax.servlet.ServletException;
+import javax.servlet.http.HttpServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import java.io.IOException;
+
+public class ControllerServlet extends HttpServlet {
+
+    private static final String FORM_PAGE = "/WEB-INF/views/index.jsp";
+
+    @Override
+    protected void doGet(HttpServletRequest request,
+                         HttpServletResponse response)
+            throws ServletException, IOException {
+
+        request.setCharacterEncoding("UTF-8");
+
+        if (containsPointData(request)) {
+            response.sendError(
+                    HttpServletResponse.SC_METHOD_NOT_ALLOWED,
+                    "Для проверки точки используйте POST."
+            );
+            return;
+        }
+
+        showForm(request, response);
+    }
+
+    @Override
+    protected void doPost(HttpServletRequest request,
+                          HttpServletResponse response)
+            throws ServletException, IOException {
+
+        request.setCharacterEncoding("UTF-8");
+
+        if (containsPointData(request)) {
+            // AreaCheckServlet вызывается только внутренним перенаправлением.
+            request.getRequestDispatcher("/area-check")
+                    .forward(request, response);
+            return;
+        }
+
+        showForm(request, response);
+    }
+
+    private boolean containsPointData(HttpServletRequest request) {
+        return request.getParameter("source") != null
+                || request.getParameter("x") != null
+                || request.getParameter("y") != null
+                || request.getParameter("r") != null;
+    }
+
+    private void showForm(HttpServletRequest request,
+                          HttpServletResponse response)
+            throws ServletException, IOException {
+
+        response.setContentType("text/html;charset=UTF-8");
+        request.setAttribute(
+                "history",
+                SessionHistory.snapshot(request.getSession())
+        );
+
+        request.getRequestDispatcher(FORM_PAGE)
+                .forward(request, response);
+    }
+}
