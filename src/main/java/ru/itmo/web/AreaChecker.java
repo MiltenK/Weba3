@@ -15,14 +15,19 @@ public final class AreaChecker {
 
 
     public static boolean isValid(double x, double y, double r) {
-        return Double.isFinite(x)
-                && Double.isFinite(y)
-                && Double.isFinite(r)
+        return  Double.isFinite(x)
+//                && Double.isFinite(y)
+//                && Double.isFinite(r)
                 && x >= X_MIN - EPS
                 && x <= X_MAX + EPS
                 && y >= Y_MIN - EPS
                 && y <= Y_MAX + EPS
-                && isFormXAllowed(x)
+
+                && x >= -r - EPS
+                && x <= r + EPS
+                && y >= -r - EPS
+                && y <= r + EPS
+//                && isFormXAllowed(x)
                 && isRadiusAllowed(r);
     }
 

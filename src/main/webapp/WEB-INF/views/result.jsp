@@ -28,7 +28,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Результат проверки точки</title>
-    <link rel="stylesheet" href="<%= contextPath %>/css/style1.css">
+    <link rel="stylesheet" href="<%= contextPath %>/css/style3.css">
 </head>
 <body>
 

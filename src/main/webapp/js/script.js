@@ -192,10 +192,10 @@
     const { width, height, cx, cy, plotRadius, toX, toY } = metrics;
 
     ctx.clearRect(0, 0, width, height);
-    ctx.fillStyle = "#f1f3f6";
+    ctx.fillStyle = "#f1f1f1";
     ctx.fillRect(0, 0, width, height);
 
-    ctx.fillStyle = "rgba(35, 132, 245, 0.68)";
+    //ctx.fillStyle = "rgba(35, 132, 245, 0.68)";
     ctx.strokeStyle = "#1269c7";
     ctx.lineWidth = 2;
 

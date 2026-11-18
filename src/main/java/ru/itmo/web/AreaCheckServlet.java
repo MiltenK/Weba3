@@ -69,6 +69,7 @@ public class AreaCheckServlet extends HttpServlet {
         boolean hit = AreaChecker.isHit(x, y, r);
         PointResult result = new PointResult(x, y, r, valid, hit);
 
+
         HttpSession session = request.getSession();
         SessionHistory.add(session, result);
 

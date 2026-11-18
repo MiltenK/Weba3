@@ -23,12 +23,42 @@
             <version>6.0.0</version>
             <scope>provided</scope>
         </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-params</artifactId>
+            <version>5.11.4</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
         <finalName>area-checker</finalName>
 
+
+
         <plugins>
+            <plugin>
+                <groupId>org.wildfly.plugins</groupId>
+                <artifactId>wildfly-maven-plugin</artifactId>
+                <version>6.1.0.Final</version> <!-- Используйте актуальную версию -->
+                <configuration>
+                    <!-- Хост и порт управления WildFly (по умолчанию localhost:9990) -->
+                    <hostname>localhost</hostname>
+                    <port>9990</port>
+                    <!-- Если настроена безопасность в WildFly, укажите учетные данные -->
+                    <username>Milten</username>
+                    <password>12345</password>
+                </configuration>
+                <executions>
+                    <execution>
+                        <phase>install</phase> <!-- Или package -->
+                        <goals>
+                            <goal>deploy</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
