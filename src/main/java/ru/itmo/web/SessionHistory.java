@@ -1,6 +1,7 @@
 package ru.itmo.web;
 
 import jakarta.servlet.http.HttpSession;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -41,9 +42,15 @@ public final class SessionHistory {
                 history = new ArrayList<>();
             }
 
-            // Новые результаты выводятся первыми.
+            // Новые результаты выводятся в начале таблицы.
             history.add(0, result);
             session.setAttribute(ATTRIBUTE_NAME, history);
+        }
+    }
+
+    public static void clear(HttpSession session) {
+        synchronized (session) {
+            session.removeAttribute(ATTRIBUTE_NAME);
         }
     }
 }

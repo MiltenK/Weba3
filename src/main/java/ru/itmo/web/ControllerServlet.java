@@ -4,6 +4,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+
 import java.io.IOException;
 
 public class ControllerServlet extends HttpServlet {
@@ -35,8 +36,17 @@ public class ControllerServlet extends HttpServlet {
 
         request.setCharacterEncoding("UTF-8");
 
+        if ("clear".equals(request.getParameter("action"))) {
+            SessionHistory.clear(request.getSession());
+
+            String url = request.getContextPath()
+                    + "/controller?cleared=1";
+
+            response.sendRedirect(response.encodeRedirectURL(url));
+            return;
+        }
+
         if (containsPointData(request)) {
-            // AreaCheckServlet вызывается только внутренним перенаправлением.
             request.getRequestDispatcher("/area-check")
                     .forward(request, response);
             return;
@@ -57,9 +67,15 @@ public class ControllerServlet extends HttpServlet {
             throws ServletException, IOException {
 
         response.setContentType("text/html;charset=UTF-8");
+
         request.setAttribute(
                 "history",
                 SessionHistory.snapshot(request.getSession())
+        );
+
+        request.setAttribute(
+                "historyCleared",
+                "1".equals(request.getParameter("cleared"))
         );
 
         request.getRequestDispatcher(FORM_PAGE)

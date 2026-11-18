@@ -22,6 +22,9 @@
     String formError = (String) request.getAttribute("formError");
     String contextPath = request.getContextPath();
 
+    boolean historyCleared =
+            Boolean.TRUE.equals(request.getAttribute("historyCleared"));
+
     double displayR = selectedR == null ? 3.0 : selectedR;
     String radiusValue = selectedR == null ? "" : String.valueOf(selectedR);
 
@@ -34,8 +37,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Проверка попадания точки</title>
-    <link rel="stylesheet"
-          href="<%= contextPath %>/css/style1.css">
+    <link rel="stylesheet" href="<%= contextPath %>/css/style1.css">
 </head>
 <body>
 
@@ -47,9 +49,11 @@
 
 <main class="page-content">
     <% if (formError != null) { %>
-        <div class="server-error" role="alert">
-            <%= formError %>
-        </div>
+        <div class="server-error" role="alert"><%= formError %></div>
+    <% } %>
+
+    <% if (historyCleared) { %>
+        <div class="status ok">История очищена.</div>
     <% } %>
 
     <div class="top-grid">
@@ -67,9 +71,11 @@
             <p class="hint">
                 Область состоит из треугольника во II четверти,
                 четверти круга в III четверти и прямоугольника в IV четверти.
-                Пока R не выбран, график показан для R=3.
                 Для проверки кликом сначала выберите R.
+                Клик за пределами координатной сетки будет сохранён как
+                невалидная точка.
             </p>
+
             <div id="status" class="status hidden" aria-live="polite"></div>
         </section>
 
@@ -88,9 +94,7 @@
                        value="<%= radiusValue %>">
 
                 <div class="field">
-                    <div class="field-label">
-                        X — выберите одно значение:
-                    </div>
+                    <div class="field-label">X — выберите одно значение:</div>
 
                     <div id="xGroup" class="x-group" role="group"
                          aria-label="Выбор координаты X">
@@ -130,9 +134,7 @@
                 </div>
 
                 <div class="field">
-                    <div class="field-label">
-                        R — выберите радиус:
-                    </div>
+                    <div class="field-label">R — выберите радиус:</div>
 
                     <div id="radiusGroup" class="radius-group">
                         <%
@@ -170,7 +172,19 @@
     </div>
 
     <section class="panel history-panel">
-        <h2>Результаты из HTTP-сессии</h2>
+        <div class="history-heading">
+            <h2>Результаты из HTTP-сессии</h2>
+
+            <form class="clear-history-form"
+                  action="<%= contextPath %>/controller"
+                  method="post"
+                  onsubmit="return confirm('Очистить историю текущей сессии?');">
+                <input type="hidden" name="action" value="clear">
+                <button type="submit" class="clear-button">
+                    Очистить историю
+                </button>
+            </form>
+        </div>
 
         <div class="table-wrap">
             <table>
@@ -193,9 +207,11 @@
                 <% } else {
                     for (PointResult item : history) {
                 %>
-                    <tr data-x="<%= item.getX() %>"
+                    <tr class="<%= item.isValid() ? "" : "row-invalid" %>"
+                        data-x="<%= item.getX() %>"
                         data-y="<%= item.getY() %>"
                         data-r="<%= item.getR() %>"
+                        data-valid="<%= item.isValid() %>"
                         data-hit="<%= item.isHit() %>">
                         <td><%= item.getX() %></td>
                         <td><%= item.getY() %></td>

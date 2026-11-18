@@ -14,14 +14,16 @@ public class PointResult implements Serializable {
     private final double x;
     private final double y;
     private final double r;
+    private final boolean valid;
     private final boolean hit;
     private final String checkedAt;
 
-    public PointResult(double x, double y, double r, boolean hit) {
+    public PointResult(double x, double y, double r, boolean valid, boolean hit) {
         this.x = x;
         this.y = y;
         this.r = r;
-        this.hit = hit;
+        this.valid = valid;
+        this.hit = valid && hit;
         this.checkedAt = LocalDateTime.now().format(TIME_FORMAT);
     }
 
@@ -37,6 +39,10 @@ public class PointResult implements Serializable {
         return r;
     }
 
+    public boolean isValid() {
+        return valid;
+    }
+
     public boolean isHit() {
         return hit;
     }
@@ -46,6 +52,9 @@ public class PointResult implements Serializable {
     }
 
     public String getOutcome() {
+        if (!valid) {
+            return "Невалидно";
+        }
         return hit ? "Попадание" : "Промах";
     }
 }

@@ -13,6 +13,7 @@
 
   const yInput = document.getElementById("yInput");
   const radiusInput = document.getElementById("radiusValue");
+
   const radiusButtons = Array.from(
     document.querySelectorAll(".radius-button")
   );
@@ -48,7 +49,6 @@
   }
 
   function getChosenRadius() {
-    // На странице формы радиус задаётся нажатием одной из кнопок.
     if (radiusInput) {
       if (!radiusInput.value.trim()) {
         return null;
@@ -58,7 +58,6 @@
       return value !== null && isAllowedRadius(value) ? value : null;
     }
 
-    // На странице результата радиус берётся из data-r графика.
     if (canvas) {
       const value = parseStrictNumber(canvas.dataset.r);
       return value !== null && isAllowedRadius(value) ? value : null;
@@ -68,9 +67,10 @@
   }
 
   function getDisplayRadius() {
-    const selected = getChosenRadius();
-    if (selected !== null) {
-      return selected;
+    const chosen = getChosenRadius();
+
+    if (chosen !== null) {
+      return chosen;
     }
 
     if (canvas) {
@@ -134,7 +134,7 @@
       setError(
         yError,
         showErrors
-          ? "Введите Y числом; дробную часть можно отделить точкой или запятой."
+          ? "Введите корректное числовое значение Y."
           : ""
       );
     } else if (y < Y_MIN || y > Y_MAX) {
@@ -151,10 +151,7 @@
 
     if (r === null) {
       valid = false;
-      setError(
-        rError,
-        showErrors ? "Выберите одно из значений R." : ""
-      );
+      setError(rError, showErrors ? "Выберите значение R." : "");
     } else {
       setError(rError, "");
     }
@@ -202,8 +199,7 @@
     ctx.strokeStyle = "#1269c7";
     ctx.lineWidth = 2;
 
-    // Треугольник во II четверти:
-    // (-R, 0), (0, 0), (0, R/2).
+    // Треугольник во II четверти.
     ctx.beginPath();
     ctx.moveTo(toX(-radius), toY(0));
     ctx.lineTo(toX(0), toY(0));
@@ -212,7 +208,7 @@
     ctx.fill();
     ctx.stroke();
 
-    // Четверть круга радиуса R в III четверти.
+    // Четверть круга в III четверти.
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.lineTo(toX(-radius), toY(0));
@@ -239,11 +235,12 @@
     ctx.stroke();
 
     drawAxes(metrics, radius);
-    drawHistoryPoints(metrics, radius);
+    drawHistoryPoints(metrics);
   }
 
   function drawAxes(metrics, radius) {
     const { width, height, cx, cy, plotRadius, toX, toY } = metrics;
+
     const left = cx - plotRadius;
     const right = cx + plotRadius;
     const top = cy - plotRadius;
@@ -259,7 +256,6 @@
     ctx.lineTo(right + 11, cy);
     ctx.stroke();
 
-    // Стрелка X.
     ctx.beginPath();
     ctx.moveTo(right + 11, cy);
     ctx.lineTo(right + 2, cy - 5);
@@ -273,7 +269,6 @@
     ctx.lineTo(cx, top - 11);
     ctx.stroke();
 
-    // Стрелка Y.
     ctx.beginPath();
     ctx.moveTo(cx, top - 11);
     ctx.lineTo(cx - 5, top - 2);
@@ -332,8 +327,9 @@
     ctx.fillText("0", cx + 7, cy + 16);
   }
 
-  function drawHistoryPoints(metrics, radius) {
+  function drawHistoryPoints(metrics) {
     const historyBody = document.getElementById("historyBody");
+
     if (!historyBody) {
       return;
     }
@@ -342,37 +338,49 @@
       historyBody.querySelectorAll("tr[data-x][data-y]")
     );
 
-    rows.forEach((row, index) => {
+    // Рисуем старые точки сначала, новую — поверх них.
+    for (let index = rows.length - 1; index >= 0; index--) {
+      const row = rows[index];
       const x = Number(row.dataset.x);
       const y = Number(row.dataset.y);
 
       if (!Number.isFinite(x) || !Number.isFinite(y)) {
-        return;
-      }
-
-      // Не рисуем точки, вышедшие за видимую часть графика.
-      if (Math.abs(x) > radius || Math.abs(y) > radius) {
-        return;
+        continue;
       }
 
       const px = metrics.toX(x);
       const py = metrics.toY(y);
+
+      // Если точка при текущем масштабе вне canvas, она не видна.
+      if (px < 0 || px > metrics.width || py < 0 || py > metrics.height) {
+        continue;
+      }
+
+      const valid = row.dataset.valid === "true";
       const hit = row.dataset.hit === "true";
 
       ctx.beginPath();
-      ctx.fillStyle = hit ? "#168323" : "#c62828";
+
+      if (!valid) {
+        ctx.fillStyle = "#1f56cf"; // невалидная — синяя
+      } else if (hit) {
+        ctx.fillStyle = "#168323"; // попадание — зелёное
+      } else {
+        ctx.fillStyle = "#c62828"; // промах — красный
+      }
+
       ctx.strokeStyle = "#fff";
       ctx.lineWidth = 1.5;
       ctx.arc(px, py, index === 0 ? 6 : 4.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-    });
+    }
   }
 
   if (pointForm) {
     xInputs.forEach(input => {
       input.addEventListener("change", () => {
-        // Checkbox остаётся checkbox, но координата X у точки одна.
+        // Checkbox, но для точки выбирается ровно один X.
         if (input.checked) {
           xInputs.forEach(other => {
             if (other !== input) {
@@ -445,28 +453,19 @@
       const x = (px - metrics.cx) / metrics.unit;
       const y = (metrics.cy - py) / metrics.unit;
 
-      if (Math.abs(x) > radius || Math.abs(y) > radius) {
-        showStatus(
-          "Кликните внутри координатной сетки, в пределах от -R до R.",
-          "warn"
-        );
+      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+        showStatus("Не удалось определить координаты точки.", "err");
         return;
       }
+
 
       const roundedX = Math.round(x * 1000) / 1000;
       const roundedY = Math.round(y * 1000) / 1000;
-
-      if (roundedX < X_MIN || roundedX > X_MAX
-          || roundedY < Y_MIN || roundedY > Y_MAX) {
-        showStatus("Полученные координаты выходят за допустимый диапазон.", "warn");
-        return;
-      }
 
       document.getElementById("graphX").value = String(roundedX);
       document.getElementById("graphY").value = String(roundedY);
       document.getElementById("graphR").value = String(radius);
 
-      // Обычная отправка формы методом POST на ControllerServlet.
       graphForm.submit();
     });
   }

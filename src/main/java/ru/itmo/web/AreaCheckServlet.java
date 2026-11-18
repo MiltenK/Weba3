@@ -1,6 +1,5 @@
 package ru.itmo.web;
 
-
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,22 +13,11 @@ public class AreaCheckServlet extends HttpServlet {
     private static final String FORM_PAGE = "/WEB-INF/views/index.jsp";
     private static final String RESULT_PAGE = "/WEB-INF/views/result.jsp";
 
-    private static final double[] X_OPTIONS =
-            {-3, -2, -1, 0, 1, 2, 3, 4, 5};
-
-    private static final double[] R_OPTIONS =
-            {1, 1.5, 2, 2.5, 3};
-
-    private static final double X_MIN = -3;
-    private static final double X_MAX = 5;
-    private static final double Y_MIN = -5;
-    private static final double Y_MAX = 3;
-    private static final double EPSILON = 0.0000001;
-
     @Override
     protected void doGet(HttpServletRequest request,
                          HttpServletResponse response)
             throws IOException {
+
         response.sendError(
                 HttpServletResponse.SC_METHOD_NOT_ALLOWED,
                 "Для проверки точки используйте POST через ControllerServlet."
@@ -44,53 +32,42 @@ public class AreaCheckServlet extends HttpServlet {
         request.setCharacterEncoding("UTF-8");
         response.setContentType("text/html;charset=UTF-8");
 
-        String source = request.getParameter("source");
+//        String source = request.getParameter("source");
+
+//        if (!"form".equals(source) && !"graph".equals(source)) {
+//            showFormWithError(request, response,
+//                    "Не удалось определить источник запроса.", null, null);
+//            return;
+//        }
         String[] xValues = request.getParameterValues("x");
-        String yRaw = request.getParameter("y");
-        String rRaw = request.getParameter("r");
 
-        Double x = xValues != null && xValues.length == 1
-                ? parseNumber(xValues[0])
-                : null;
-
-        Double y = parseNumber(yRaw);
-        Double r = parseNumber(rRaw);
-
-        String error = null;
-
-        if (!"form".equals(source) && !"graph".equals(source)) {
-            error = "Не удалось определить источник запроса.";
-        } else if (xValues == null || xValues.length != 1) {
-            error = "Выберите ровно одно значение X.";
-        } else if (x == null) {
-            error = "Координата X должна быть числом.";
-        } else if ("form".equals(source)
-                && !isAllowed(x, X_OPTIONS)) {
-            error = "Для X выберите одно из предложенных значений.";
-        } else if ("graph".equals(source)
-                && (x < X_MIN || x > X_MAX)) {
-            error = "Координата X должна быть в диапазоне [-3; 5].";
-        } else if (y == null) {
-            error = "Введите корректную координату Y.";
-        } else if (y < Y_MIN || y > Y_MAX) {
-            error = "Координата Y должна быть в диапазоне [-5; 3].";
-        } else if (r == null) {
-            error = "Выберите радиус R.";
-        } else if (!isAllowed(r, R_OPTIONS)) {
-            error = "R должен быть одним из значений 1, 1.5, 2, 2.5 или 3.";
-        }
-
-        if (error != null) {
-            showFormWithError(request, response, error, x, r);
+        if (xValues == null || xValues.length != 1) {
+            showFormWithError(request, response,
+                    "Для проверки нужно задать одну координату X.", null, null);
             return;
         }
 
-        PointResult result = new PointResult(
-                x,
-                y,
-                r,
-                AreaChecker.contains(x, y, r)
-        );
+        Double x = parseNumber(xValues[0]);
+        Double y = parseNumber(request.getParameter("y"));
+        Double r = parseNumber(request.getParameter("r"));
+
+        if (x == null || y == null || r == null) {
+            showFormWithError(request, response,
+                    "X, Y и R должны быть конечными числами.", x, r);
+            return;
+        }
+
+        boolean valid = AreaChecker.isValid(x, y, r);
+
+//        if ("form".equals(source)) {
+//            valid = AreaChecker.isValid(x, y, r)
+//                    && AreaChecker.isFormXAllowed(x);
+//        } else {
+//            valid = AreaChecker.isValidGraphClick(x, y, r);
+//        }
+
+        boolean hit = AreaChecker.isHit(x, y, r);
+        PointResult result = new PointResult(x, y, r, valid, hit);
 
         HttpSession session = request.getSession();
         SessionHistory.add(session, result);
@@ -110,17 +87,20 @@ public class AreaCheckServlet extends HttpServlet {
             throws ServletException, IOException {
 
         request.setAttribute("formError", error);
-        request.setAttribute("history",
-                SessionHistory.snapshot(request.getSession()));
+        request.setAttribute(
+                "history",
+                SessionHistory.snapshot(request.getSession())
+        );
 
-        if (x != null && isAllowed(x, X_OPTIONS)) {
+        if (x != null && AreaChecker.isFormXAllowed(x)) {
             request.setAttribute("selectedX", x);
         }
 
-        if (r != null && isAllowed(r, R_OPTIONS)) {
+        if (r != null && AreaChecker.isRadiusAllowed(r)) {
             request.setAttribute("selectedR", r);
         }
 
+        response.setContentType("text/html;charset=UTF-8");
         request.getRequestDispatcher(FORM_PAGE)
                 .forward(request, response);
     }
@@ -131,6 +111,7 @@ public class AreaCheckServlet extends HttpServlet {
         }
 
         String value = raw.trim();
+
         if (!value.matches("-?\\d+(?:[.,]\\d+)?")) {
             return null;
         }
@@ -141,14 +122,5 @@ public class AreaCheckServlet extends HttpServlet {
         } catch (NumberFormatException exception) {
             return null;
         }
-    }
-
-    private static boolean isAllowed(double value, double[] options) {
-        for (double option : options) {
-            if (Math.abs(value - option) <= EPSILON) {
-                return true;
-            }
-        }
-        return false;
     }
 }

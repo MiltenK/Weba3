@@ -16,6 +16,11 @@
     if (history == null) {
         history = Collections.emptyList();
     }
+
+    String bannerClass =
+            !result.isValid()
+                    ? "invalid-result"
+                    : (result.isHit() ? "hit-result" : "miss-result");
 %>
 <!doctype html>
 <html lang="ru">
@@ -23,8 +28,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Результат проверки точки</title>
-    <link rel="stylesheet"
-          href="<%= contextPath %>/css/style1.css">
+    <link rel="stylesheet" href="<%= contextPath %>/css/style1.css">
 </head>
 <body>
 
@@ -43,7 +47,7 @@
                     width="500"
                     height="500"
                     data-r="<%= result.getR() %>"
-                    aria-label="График области с результатами проверок.">
+                    aria-label="График области и результатов проверок.">
                 Ваш браузер не поддерживает canvas.
             </canvas>
 
@@ -52,13 +56,14 @@
                 HTTP-сессии. Клик по графику отправит новую точку
                 с радиусом R=<%= result.getR() %>.
             </p>
+
             <div id="status" class="status hidden" aria-live="polite"></div>
         </section>
 
         <section class="panel">
             <h1>Результат проверки</h1>
 
-            <div class="result-banner <%= result.isHit() ? "hit-result" : "miss-result" %>">
+            <div class="result-banner <%= bannerClass %>">
                 <%= result.getOutcome() %>
             </div>
 
@@ -94,7 +99,19 @@
     </div>
 
     <section class="panel history-panel">
-        <h2>История проверок из HTTP-сессии</h2>
+        <div class="history-heading">
+            <h2>История проверок из HTTP-сессии</h2>
+
+            <form class="clear-history-form"
+                  action="<%= contextPath %>/controller"
+                  method="post"
+                  onsubmit="return confirm('Очистить историю текущей сессии?');">
+                <input type="hidden" name="action" value="clear">
+                <button type="submit" class="clear-button">
+                    Очистить историю
+                </button>
+            </form>
+        </div>
 
         <div class="table-wrap">
             <table>
@@ -117,9 +134,11 @@
                 <% } else {
                     for (PointResult item : history) {
                 %>
-                    <tr data-x="<%= item.getX() %>"
+                    <tr class="<%= item.isValid() ? "" : "row-invalid" %>"
+                        data-x="<%= item.getX() %>"
                         data-y="<%= item.getY() %>"
                         data-r="<%= item.getR() %>"
+                        data-valid="<%= item.isValid() %>"
                         data-hit="<%= item.isHit() %>">
                         <td><%= item.getX() %></td>
                         <td><%= item.getY() %></td>
