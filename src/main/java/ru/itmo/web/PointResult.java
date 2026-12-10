@@ -7,15 +7,13 @@ import java.util.Objects;
 public final class PointResult implements Serializable {
     private static final long serialVersionUID = 1L;
 
-    private final long id;
-    private final double x;
-    private final double y;
+    private final Point point;
     private final double r;
     private final boolean hit;
     private final Instant createdAt;
 
     public PointResult(long id, double x, double y, double r, boolean hit) {
-        this(id, x, y, r, hit, Instant.now());
+        this(new Point(id, x, y), r, hit, Instant.now());
     }
 
     public PointResult(
@@ -26,35 +24,45 @@ public final class PointResult implements Serializable {
             boolean hit,
             Instant createdAt
     ) {
-        if (id < 0) {
+        this(new Point(id, x, y), r, hit, createdAt);
+    }
+
+    public PointResult(Point point, double r, boolean hit) {
+        this(point, r, hit, Instant.now());
+    }
+
+    public PointResult(
+            Point point,
+            double r,
+            boolean hit,
+            Instant createdAt
+    ) {
+        if (!Double.isFinite(r)) {
             throw new IllegalArgumentException(
-                    "Идентификатор точки не может быть отрицательным."
-            );
-        }
-        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(r)) {
-            throw new IllegalArgumentException(
-                    "Координаты и радиус должны быть конечными числами."
+                    "Радиус должен быть конечным числом."
             );
         }
 
-        this.id = id;
-        this.x = x;
-        this.y = y;
+        this.point = Objects.requireNonNull(point, "point");
         this.r = r;
         this.hit = hit;
         this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
     }
 
+    public Point getPoint() {
+        return point;
+    }
+
     public long getId() {
-        return id;
+        return point.getId();
     }
 
     public double getX() {
-        return x;
+        return point.getX();
     }
 
     public double getY() {
-        return y;
+        return point.getY();
     }
 
     public double getR() {
@@ -82,14 +90,14 @@ public final class PointResult implements Serializable {
         if (this == other) {
             return true;
         }
+
         if (!(other instanceof PointResult)) {
             return false;
         }
 
         PointResult that = (PointResult) other;
-        return id == that.id
-                && Double.compare(x, that.x) == 0
-                && Double.compare(y, that.y) == 0
+
+        return point.equals(that.point)
                 && Double.compare(r, that.r) == 0
                 && hit == that.hit
                 && createdAt.equals(that.createdAt);
@@ -97,15 +105,13 @@ public final class PointResult implements Serializable {
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, x, y, r, hit, createdAt);
+        return Objects.hash(point, r, hit, createdAt);
     }
 
     @Override
     public String toString() {
         return "PointResult{"
-                + "id=" + id
-                + ", x=" + x
-                + ", y=" + y
+                + "point=" + point
                 + ", r=" + r
                 + ", hit=" + hit
                 + ", createdAt=" + createdAt

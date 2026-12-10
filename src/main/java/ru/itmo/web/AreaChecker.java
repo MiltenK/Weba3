@@ -43,8 +43,16 @@ public final class AreaChecker {
         return isValid(x, y, r);
     }
 
+    public static boolean isValidGraphPoint(Point point, double r) {
+        return point != null && isValidGraphPoint(point.getX(), point.getY(), r);
+    }
+
     public static boolean isValidFormPoint(double x, double y, double r) {
         return isValid(x, y, r) && isAllowedFormX(x);
+    }
+
+    public static boolean isValidFormPoint(Point point, double r) {
+        return point != null && isValidFormPoint(point.getX(), point.getY(), r);
     }
 
     public static boolean isHit(double x, double y, double r) {
@@ -66,6 +74,10 @@ public final class AreaChecker {
                 && x * x + y * y <= r * r + EPS;
 
         return inTriangle || inRectangle || inCircle;
+    }
+
+    public static boolean isHit(Point point, double r) {
+        return point != null && isHit(point.getX(), point.getY(), r);
     }
 
     private static boolean isAllowedFormX(double x) {

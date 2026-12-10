@@ -59,34 +59,40 @@ public final class SessionHistory {
 
         synchronized (state) {
             long nextPointId = state.nextPointId;
-            List<PointResult> addedPoints = new ArrayList<>(candidateCopy.size());
+            List<PointResult> addedPoints =
+                    new ArrayList<>(candidateCopy.size());
 
             for (PointResult candidate : candidateCopy) {
-                double x = candidate.getX();
-                double y = candidate.getY();
-                double r = candidate.getR();
+                Point candidatePoint = candidate.getPoint();
+                double radius = candidate.getR();
 
-                if (!AreaChecker.isValidGraphPoint(x, y, r)) {
+                if (!AreaChecker.isValidGraphPoint(candidatePoint, radius)) {
                     throw new IllegalArgumentException(
                             "Недопустимое значение X, Y или радиуса."
                     );
                 }
+
                 if (nextPointId <= 0 || nextPointId == Long.MAX_VALUE) {
                     throw new IllegalStateException(
                             "Достигнут предел количества точек."
                     );
                 }
 
-                addedPoints.add(new PointResult(
+                Point point = new Point(
                         nextPointId++,
-                        x,
-                        y,
-                        r,
-                        AreaChecker.isHit(x, y, r)
+                        candidatePoint.getX(),
+                        candidatePoint.getY()
+                );
+
+                addedPoints.add(new PointResult(
+                        point,
+                        radius,
+                        AreaChecker.isHit(point, radius)
                 ));
             }
 
-            List<PointResult> updatedPoints = new ArrayList<>(state.points);
+            List<PointResult> updatedPoints =
+                    new ArrayList<>(state.points);
             updatedPoints.addAll(addedPoints);
 
             PointIndex updatedIndex = new PointIndex();
@@ -105,12 +111,15 @@ public final class SessionHistory {
                     "Добавлено точек: " + addedPoints.size()
             );
 
-            return Collections.unmodifiableList(new ArrayList<>(addedPoints));
+            return Collections.unmodifiableList(
+                    new ArrayList<>(addedPoints)
+            );
         }
     }
 
     public PointResult add(PointResult candidate) {
-        List<PointResult> added = addAll(Collections.singletonList(candidate));
+        List<PointResult> added =
+                addAll(Collections.singletonList(candidate));
         return added.get(0);
     }
 
@@ -128,14 +137,81 @@ public final class SessionHistory {
         }
     }
 
-    public boolean rollbackToPreviousSnapshot() {
+    public Snapshot createSnapshot() {
         synchronized (state) {
-            Snapshot currentSnapshot = state.snapshots.get(state.currentSnapshotId);
-            if (currentSnapshot == null || currentSnapshot.getParentId() < 0) {
+            return recordSnapshotLocked(
+                    state.currentSnapshotId,
+                    "CREATE_SNAPSHOT",
+                    "Создан snapshot текущего состояния"
+            );
+        }
+    }
+
+    /**
+     * Удаляет все snapshots, сохраняя текущий список точек.
+     */
+    public int deleteAllSnapshots() {
+        synchronized (state) {
+            int deletedCount = state.snapshots.size();
+
+            state.snapshots.clear();
+            state.currentSnapshotId = -1;
+
+            appendWalLocked(
+                    "DELETE_ALL_SNAPSHOTS",
+                    -1,
+                    "Удалено snapshots: " + deletedCount
+            );
+
+            return deletedCount;
+        }
+    }
+
+    public boolean setWalEnabled(boolean enabled) {
+        synchronized (state) {
+            if (state.walEnabled == enabled) {
                 return false;
             }
 
-            return rollbackToSnapshotLocked(currentSnapshot.getParentId());
+            if (enabled) {
+                state.walEnabled = true;
+                appendWalLocked(
+                        "WAL_ENABLED",
+                        state.currentSnapshotId,
+                        "WAL-журнал включён"
+                );
+            } else {
+                appendWalLocked(
+                        "WAL_DISABLED",
+                        state.currentSnapshotId,
+                        "WAL-журнал выключен"
+                );
+                state.walEnabled = false;
+            }
+
+            return true;
+        }
+    }
+
+    public boolean isWalEnabled() {
+        synchronized (state) {
+            return state.walEnabled;
+        }
+    }
+
+    public boolean rollbackToPreviousSnapshot() {
+        synchronized (state) {
+            Snapshot currentSnapshot =
+                    state.snapshots.get(state.currentSnapshotId);
+
+            if (currentSnapshot == null
+                    || currentSnapshot.getParentId() < 0) {
+                return false;
+            }
+
+            return rollbackToSnapshotLocked(
+                    currentSnapshot.getParentId()
+            );
         }
     }
 
@@ -147,33 +223,81 @@ public final class SessionHistory {
 
     private boolean rollbackToSnapshotLocked(long snapshotId) {
         Snapshot targetSnapshot = state.snapshots.get(snapshotId);
+
         if (targetSnapshot == null) {
             return false;
         }
 
-        long parentSnapshotId = state.currentSnapshotId;
-        List<PointResult> restoredPoints = new ArrayList<>(targetSnapshot.getPoints());
-        PointIndex restoredIndex = new PointIndex();
+        List<PointResult> restoredPoints =
+                new ArrayList<>(targetSnapshot.getPoints());
 
+        PointIndex restoredIndex = new PointIndex();
         for (PointResult point : restoredPoints) {
             restoredIndex.add(point);
         }
 
         state.points = restoredPoints;
         state.index = restoredIndex;
+        state.currentSnapshotId = targetSnapshot.getId();
 
-        recordSnapshotLocked(
-                parentSnapshotId,
+        appendWalLocked(
                 "ROLLBACK",
-                "Откат к snapshot #" + snapshotId
+                targetSnapshot.getId(),
+                "Восстановлен snapshot #" + targetSnapshot.getId()
         );
 
         return true;
     }
 
+    public PointResult searchPoint(Point point) {
+        synchronized (state) {
+            return state.index.findByPoint(point);
+        }
+    }
+
+    public PointResult findPoint(Point point) {
+        return searchPoint(point);
+    }
+
+    public PointResult searchPointLinear(Point point) {
+        synchronized (state) {
+            return PointIndex.findByPointLinear(state.points, point);
+        }
+    }
+
+    public SearchComparison compareSearchStrategies(Point point) {
+        Objects.requireNonNull(point, "point");
+
+        synchronized (state) {
+            long indexedStart = System.nanoTime();
+            PointResult indexedResult = state.index.findByPoint(point);
+            long indexedNanos = System.nanoTime() - indexedStart;
+
+            long linearStart = System.nanoTime();
+            PointResult linearResult =
+                    PointIndex.findByPointLinear(state.points, point);
+            long linearNanos = System.nanoTime() - linearStart;
+
+            return new SearchComparison(
+                    toResultList(indexedResult),
+                    toResultList(linearResult),
+                    indexedNanos,
+                    linearNanos
+            );
+        }
+    }
+
+    private static List<PointResult> toResultList(PointResult result) {
+        return result == null
+                ? Collections.emptyList()
+                : Collections.singletonList(result);
+    }
+
     public List<PointResult> getPoints() {
         synchronized (state) {
-            return Collections.unmodifiableList(new ArrayList<>(state.points));
+            return Collections.unmodifiableList(
+                    new ArrayList<>(state.points)
+            );
         }
     }
 
@@ -199,10 +323,22 @@ public final class SessionHistory {
         }
     }
 
+    public int getSnapshotCount() {
+        synchronized (state) {
+            return state.snapshots.size();
+        }
+    }
+
     public boolean isRollbackAvailable() {
         synchronized (state) {
-            Snapshot currentSnapshot = state.snapshots.get(state.currentSnapshotId);
-            return currentSnapshot != null && currentSnapshot.getParentId() >= 0;
+            Snapshot currentSnapshot =
+                    state.snapshots.get(state.currentSnapshotId);
+
+            return currentSnapshot != null
+                    && currentSnapshot.getParentId() >= 0
+                    && state.snapshots.containsKey(
+                    currentSnapshot.getParentId()
+            );
         }
     }
 
@@ -216,11 +352,13 @@ public final class SessionHistory {
 
     public List<Snapshot> getPreviousSnapshots() {
         synchronized (state) {
-            List<Snapshot> snapshots = new ArrayList<>(state.snapshots.values());
+            List<Snapshot> snapshots =
+                    new ArrayList<>(state.snapshots.values());
             List<Snapshot> previousSnapshots = new ArrayList<>();
 
             for (int i = snapshots.size() - 1; i >= 0; i--) {
                 Snapshot snapshot = snapshots.get(i);
+
                 if (snapshot.getId() != state.currentSnapshotId) {
                     previousSnapshots.add(snapshot);
                 }
@@ -232,7 +370,9 @@ public final class SessionHistory {
 
     public List<WalEntry> getWalEntries() {
         synchronized (state) {
-            return Collections.unmodifiableList(new ArrayList<>(state.walEntries));
+            return Collections.unmodifiableList(
+                    new ArrayList<>(state.walEntries)
+            );
         }
     }
 
@@ -240,68 +380,20 @@ public final class SessionHistory {
         return getWalEntries();
     }
 
-    public List<PointResult> searchXRange(double minX, double maxX) {
-        synchronized (state) {
-            return state.index.findXRange(minX, maxX);
-        }
-    }
-
-    public List<PointResult> searchXRangeLinear(double minX, double maxX) {
-        synchronized (state) {
-            return PointIndex.findXRangeLinear(state.points, minX, maxX);
-        }
-    }
-
-    public List<SnapshotSearchResult> searchPreviousSnapshots(
-            double minX,
-            double maxX
-    ) {
-        synchronized (state) {
-            List<Snapshot> snapshots = new ArrayList<>(state.snapshots.values());
-            List<SnapshotSearchResult> results = new ArrayList<>();
-
-            for (int i = snapshots.size() - 1; i >= 0; i--) {
-                Snapshot snapshot = snapshots.get(i);
-                if (snapshot.getId() == state.currentSnapshotId) {
-                    continue;
-                }
-
-                results.add(new SnapshotSearchResult(
-                        snapshot,
-                        snapshot.findXRange(minX, maxX)
-                ));
-            }
-
-            return Collections.unmodifiableList(results);
-        }
-    }
-
-    public SearchComparison compareSearchStrategies(double minX, double maxX) {
-        synchronized (state) {
-            long indexedStart = System.nanoTime();
-            List<PointResult> indexedResults = state.index.findXRange(minX, maxX);
-            long indexedNanos = System.nanoTime() - indexedStart;
-
-            long linearStart = System.nanoTime();
-            List<PointResult> linearResults =
-                    PointIndex.findXRangeLinear(state.points, minX, maxX);
-            long linearNanos = System.nanoTime() - linearStart;
-
-            return new SearchComparison(
-                    indexedResults,
-                    linearResults,
-                    indexedNanos,
-                    linearNanos
-            );
-        }
-    }
-
-    private void recordSnapshotLocked(
+    private Snapshot recordSnapshotLocked(
             long parentSnapshotId,
             String operation,
             String details
     ) {
+        if (state.nextSnapshotId <= 0
+                || state.nextSnapshotId == Long.MAX_VALUE) {
+            throw new IllegalStateException(
+                    "Достигнут предел количества snapshots."
+            );
+        }
+
         long snapshotId = state.nextSnapshotId++;
+
         Snapshot snapshot = new Snapshot(
                 snapshotId,
                 parentSnapshotId,
@@ -311,6 +403,27 @@ public final class SessionHistory {
 
         state.snapshots.put(snapshotId, snapshot);
         state.currentSnapshotId = snapshotId;
+
+        appendWalLocked(operation, snapshotId, details);
+        return snapshot;
+    }
+
+    private void appendWalLocked(
+            String operation,
+            long snapshotId,
+            String details
+    ) {
+        if (!state.walEnabled) {
+            return;
+        }
+
+        if (state.nextWalSequence <= 0
+                || state.nextWalSequence == Long.MAX_VALUE) {
+            throw new IllegalStateException(
+                    "Достигнут предел размера WAL-журнала."
+            );
+        }
+
         state.walEntries.add(new WalEntry(
                 state.nextWalSequence++,
                 operation,
@@ -327,24 +440,33 @@ public final class SessionHistory {
         private PointIndex index;
         private final Map<Long, Snapshot> snapshots;
         private final List<WalEntry> walEntries;
+
         private long nextPointId;
         private long nextSnapshotId;
         private long nextWalSequence;
         private long currentSnapshotId;
+        private boolean walEnabled;
 
         public State() {
             points = new ArrayList<>();
             index = new PointIndex();
             snapshots = new LinkedHashMap<>();
             walEntries = new ArrayList<>();
+
             nextPointId = 1;
             nextSnapshotId = 1;
             nextWalSequence = 1;
             currentSnapshotId = 0;
+            walEnabled = true;
 
             snapshots.put(
                     0L,
-                    new Snapshot(0, -1, Collections.emptyList(), Instant.now())
+                    new Snapshot(
+                            0,
+                            -1,
+                            Collections.emptyList(),
+                            Instant.now()
+                    )
             );
         }
     }
@@ -366,8 +488,13 @@ public final class SessionHistory {
         ) {
             this.id = id;
             this.parentId = parentId;
-            this.points = Collections.unmodifiableList(new ArrayList<>(points));
-            this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
+            this.points = Collections.unmodifiableList(
+                    new ArrayList<>(points)
+            );
+            this.createdAt = Objects.requireNonNull(
+                    createdAt,
+                    "createdAt"
+            );
 
             this.index = new PointIndex();
             for (PointResult point : this.points) {
@@ -395,8 +522,8 @@ public final class SessionHistory {
             return createdAt;
         }
 
-        public List<PointResult> findXRange(double minX, double maxX) {
-            return index.findXRange(minX, maxX);
+        public PointResult findPoint(Point point) {
+            return index.findByPoint(point);
         }
     }
 
@@ -448,35 +575,6 @@ public final class SessionHistory {
         }
     }
 
-    public static final class SnapshotSearchResult {
-        private final Snapshot snapshot;
-        private final List<PointResult> matches;
-
-        private SnapshotSearchResult(
-                Snapshot snapshot,
-                Collection<PointResult> matches
-        ) {
-            this.snapshot = Objects.requireNonNull(snapshot, "snapshot");
-            this.matches = Collections.unmodifiableList(new ArrayList<>(matches));
-        }
-
-        public Snapshot getSnapshot() {
-            return snapshot;
-        }
-
-        public long getSnapshotId() {
-            return snapshot.getId();
-        }
-
-        public List<PointResult> getMatches() {
-            return matches;
-        }
-
-        public int getResultCount() {
-            return matches.size();
-        }
-    }
-
     public static final class SearchComparison {
         private final List<PointResult> indexedResults;
         private final List<PointResult> linearResults;
@@ -490,10 +588,12 @@ public final class SessionHistory {
                 long indexedNanos,
                 long linearNanos
         ) {
-            this.indexedResults =
-                    Collections.unmodifiableList(new ArrayList<>(indexedResults));
-            this.linearResults =
-                    Collections.unmodifiableList(new ArrayList<>(linearResults));
+            this.indexedResults = Collections.unmodifiableList(
+                    new ArrayList<>(indexedResults)
+            );
+            this.linearResults = Collections.unmodifiableList(
+                    new ArrayList<>(linearResults)
+            );
             this.indexedNanos = indexedNanos;
             this.linearNanos = linearNanos;
             this.sameResults = this.indexedResults.equals(this.linearResults);
@@ -512,14 +612,6 @@ public final class SessionHistory {
         }
 
         public long getLinearNanos() {
-            return linearNanos;
-        }
-
-        public long getIndexedSearchNanos() {
-            return indexedNanos;
-        }
-
-        public long getLinearSearchNanos() {
             return linearNanos;
         }
 

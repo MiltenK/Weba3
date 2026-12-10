@@ -1,0 +1,167 @@
+.hidden,
+[hidden] {
+    display: none !important;
+}
+
+.page-intro p,
+.section-heading p {
+    margin-bottom: 0;
+    color: var(--muted);
+}
+
+.section-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.section-heading h2 {
+    margin-bottom: 0.35rem;
+}
+
+.section-heading form,
+.snapshot-actions form {
+    margin: 0;
+}
+
+.snapshot-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.7rem;
+    margin: 1rem 0;
+}
+
+.inline-form {
+    display: inline-flex;
+    margin: 0;
+}
+
+.button-small {
+    min-height: 2.2rem;
+    padding: 0.4rem 0.7rem;
+    font-size: 0.9rem;
+}
+
+button.button-danger,
+.button-danger {
+    border-color: var(--danger);
+    background: var(--danger);
+    color: #ffffff;
+}
+
+button.button-danger:hover,
+.button-danger:hover {
+    border-color: #8e2d36;
+    background: #8e2d36;
+    color: #ffffff;
+}
+
+.point-search-form {
+    max-width: 780px;
+}
+
+.point-search-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.8rem;
+}
+
+.point-search-grid .form-group {
+    margin-bottom: 0.8rem;
+}
+
+.current-snapshot {
+    background: var(--row-alt, var(--surface-alt));
+}
+
+.badge {
+    display: inline-block;
+    padding: 0.2rem 0.55rem;
+    border: 1px solid var(--primary);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--primary);
+    font-size: 0.85rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.wal-state {
+    margin-bottom: 1rem;
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.wal-state.is-enabled {
+    border-color: rgba(38, 118, 80, 0.3);
+    background: #edf8f1;
+    color: var(--success);
+}
+
+.wal-state.is-disabled {
+    border-color: rgba(182, 62, 72, 0.3);
+    background: #fff0f1;
+    color: var(--danger);
+}
+
+.search-result-panel {
+    border-left: 4px solid var(--primary);
+}
+
+#plot {
+    cursor: crosshair;
+}
+
+#status {
+    margin-top: 0.8rem;
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+#status.ok {
+    border-color: rgba(38, 118, 80, 0.3);
+    background: #edf8f1;
+    color: var(--success);
+}
+
+#status.warn {
+    border-color: rgba(190, 132, 35, 0.3);
+    background: #fff8e8;
+    color: #825b16;
+}
+
+#status.err {
+    border-color: rgba(182, 62, 72, 0.3);
+    background: #fff0f1;
+    color: var(--danger);
+}
+
+@media (max-width: 700px) {
+    .point-search-grid {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+
+    .section-heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .snapshot-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .snapshot-actions form,
+    .snapshot-actions button,
+    .section-heading form,
+    .section-heading form button {
+        width: 100%;
+    }
+}

@@ -1,9 +1,69 @@
 <%@ page pageEncoding="UTF-8" %>
-<section id="history" class="panel history-panel">
-    <h2>История точек</h2>
 
-    <div class="actions">
-        <form action="${pageContext.request.contextPath}/area-check" method="post">
+<section class="panel search-panel">
+    <h2>Поиск точки по объекту Point</h2>
+    <p>
+        Для поиска укажите ID, X и Y. Совпасть должны все поля объекта Point.
+    </p>
+
+    <form action="${pageContext.request.contextPath}/area-check"
+          method="post"
+          class="point-search-form">
+        <input type="hidden" name="action" value="searchPoint">
+        <input type="hidden"
+               name="theme"
+               value="<c:out value='${param.theme}'/>">
+
+        <div class="point-search-grid">
+            <div class="form-group">
+                <label for="pointSearchId">ID точки</label>
+                <input id="pointSearchId"
+                       name="pointId"
+                       type="number"
+                       min="0"
+                       step="1"
+                       required
+                       data-numeric
+                       value="<c:out value='${submittedPointId}'/>">
+            </div>
+
+            <div class="form-group">
+                <label for="pointSearchX">X точки</label>
+                <input id="pointSearchX"
+                       name="pointX"
+                       type="text"
+                       inputmode="decimal"
+                       required
+                       data-numeric
+                       value="<c:out value='${submittedPointX}'/>">
+            </div>
+
+            <div class="form-group">
+                <label for="pointSearchY">Y точки</label>
+                <input id="pointSearchY"
+                       name="pointY"
+                       type="text"
+                       inputmode="decimal"
+                       required
+                       data-numeric
+                       value="<c:out value='${submittedPointY}'/>">
+            </div>
+        </div>
+
+        <button type="submit">Найти Point</button>
+    </form>
+</section>
+
+<section id="history" class="panel history-panel">
+    <div class="section-heading">
+        <div>
+            <h2>История точек</h2>
+            <p>Количество точек: <c:out value="${points.size()}"/>.</p>
+        </div>
+
+        <form action="${pageContext.request.contextPath}/area-check"
+              method="post"
+              onsubmit="return confirm('Очистить список точек? Snapshots останутся доступными.');">
             <input type="hidden"
                    name="theme"
                    value="<c:out value='${param.theme}'/>">
@@ -11,23 +71,9 @@
                     type="submit"
                     name="action"
                     value="clear">
-                Очистить историю
+                Очистить точки
             </button>
         </form>
-
-        <c:if test="${rollbackAvailable}">
-            <form action="${pageContext.request.contextPath}/area-check" method="post">
-                <input type="hidden"
-                       name="theme"
-                       value="<c:out value='${param.theme}'/>">
-                <button class="button-secondary"
-                        type="submit"
-                        name="action"
-                        value="rollback">
-                    Откатить snapshot
-                </button>
-            </form>
-        </c:if>
     </div>
 
     <c:choose>
@@ -42,6 +88,7 @@
                         <th scope="col">R</th>
                         <th scope="col">Результат</th>
                         <th scope="col">Время</th>
+                        <th scope="col">Поиск</th>
                     </tr>
                     </thead>
                     <tbody id="historyBody">
@@ -65,6 +112,31 @@
                                 </c:choose>
                             </td>
                             <td><c:out value="${point.createdAt}"/></td>
+                            <td>
+                                <form action="${pageContext.request.contextPath}/area-check"
+                                      method="post"
+                                      class="inline-form">
+                                    <input type="hidden"
+                                           name="action"
+                                           value="searchPoint">
+                                    <input type="hidden"
+                                           name="theme"
+                                           value="<c:out value='${param.theme}'/>">
+                                    <input type="hidden"
+                                           name="pointId"
+                                           value="<c:out value='${point.id}'/>">
+                                    <input type="hidden"
+                                           name="pointX"
+                                           value="<c:out value='${point.x}'/>">
+                                    <input type="hidden"
+                                           name="pointY"
+                                           value="<c:out value='${point.y}'/>">
+                                    <button type="submit"
+                                            class="button-secondary button-small">
+                                        Найти
+                                    </button>
+                                </form>
+                            </td>
                         </tr>
                     </c:forEach>
                     </tbody>
@@ -81,7 +153,62 @@
 </section>
 
 <section class="panel snapshots-panel">
-    <h2>Snapshots</h2>
+    <div class="section-heading">
+        <div>
+            <h2>Snapshots</h2>
+            <p>
+                Текущий snapshot:
+                <c:choose>
+                    <c:when test="${currentSnapshotId ge 0}">
+                        #<c:out value="${currentSnapshotId}"/>
+                    </c:when>
+                    <c:otherwise>не выбран</c:otherwise>
+                </c:choose>
+            </p>
+        </div>
+    </div>
+
+    <p>
+        Snapshot хранит состояние списка точек. Можно создать снимок вручную,
+        удалить все снимки или восстановить любой доступный.
+    </p>
+
+    <div class="snapshot-actions">
+        <form action="${pageContext.request.contextPath}/area-check"
+              method="post">
+            <input type="hidden"
+                   name="theme"
+                   value="<c:out value='${param.theme}'/>">
+            <button type="submit"
+                    name="action"
+                    value="createSnapshot">
+                Создать snapshot
+            </button>
+        </form>
+
+        <c:choose>
+            <c:when test="${not empty snapshots}">
+                <form action="${pageContext.request.contextPath}/area-check"
+                      method="post"
+                      onsubmit="return confirm('Удалить все snapshots? Текущие точки останутся, но откат станет невозможен.');">
+                    <input type="hidden"
+                           name="theme"
+                           value="<c:out value='${param.theme}'/>">
+                    <button class="button-danger"
+                            type="submit"
+                            name="action"
+                            value="deleteAllSnapshots">
+                        Удалить все snapshots
+                    </button>
+                </form>
+            </c:when>
+            <c:otherwise>
+                <button class="button-danger" type="button" disabled>
+                    Snapshots уже удалены
+                </button>
+            </c:otherwise>
+        </c:choose>
+    </div>
 
     <c:choose>
         <c:when test="${not empty snapshots}">
@@ -90,81 +217,61 @@
                     <thead>
                     <tr>
                         <th scope="col">ID</th>
-                        <th scope="col">Родительский snapshot</th>
-                        <th scope="col">Количество точек</th>
-                        <th scope="col">Время создания</th>
+                        <th scope="col">Родитель</th>
+                        <th scope="col">Точек</th>
+                        <th scope="col">Создан</th>
+                        <th scope="col">Состояние</th>
+                        <th scope="col">Действие</th>
                     </tr>
                     </thead>
                     <tbody>
                     <c:forEach items="${snapshots}" var="snapshot">
-                        <tr>
-                            <td><c:out value="${snapshot.id}"/></td>
-                            <td><c:out value="${snapshot.parentId}"/></td>
+                        <tr class="${snapshot.id eq currentSnapshotId
+                                    ? 'current-snapshot' : ''}">
+                            <td>#<c:out value="${snapshot.id}"/></td>
+                            <td>
+                                <c:choose>
+                                    <c:when test="${snapshot.parentId ge 0}">
+                                        #<c:out value="${snapshot.parentId}"/>
+                                    </c:when>
+                                    <c:otherwise>—</c:otherwise>
+                                </c:choose>
+                            </td>
                             <td><c:out value="${snapshot.pointCount}"/></td>
                             <td><c:out value="${snapshot.createdAt}"/></td>
-                        </tr>
-                    </c:forEach>
-                    </tbody>
-                </table>
-            </div>
-        </c:when>
-        <c:otherwise>
-            <p>Snapshots отсутствуют.</p>
-        </c:otherwise>
-    </c:choose>
-</section>
-
-<section class="panel search-panel">
-    <h2>Сравнение поиска по X</h2>
-
-    <c:if test="${not empty searchComparison}">
-        <p>Результатов: <c:out value="${searchComparison.resultCount}"/>.</p>
-        <p>
-            Поиск с индексом:
-            <c:out value="${searchComparison.indexedNanos}"/> нс.
-        </p>
-        <p>
-            Поиск полным проходом:
-            <c:out value="${searchComparison.linearNanos}"/> нс.
-        </p>
-        <p>
-            <c:choose>
-                <c:when test="${searchComparison.sameResults}">
-                    Результаты поиска совпадают.
-                </c:when>
-                <c:otherwise>
-                    Результаты поиска отличаются.
-                </c:otherwise>
-            </c:choose>
-        </p>
-    </c:if>
-
-    <h3>Поиск в предыдущих snapshots</h3>
-
-    <c:choose>
-        <c:when test="${not empty previousSnapshotSearch}">
-            <div class="table-wrapper">
-                <table>
-                    <thead>
-                    <tr>
-                        <th scope="col">Snapshot</th>
-                        <th scope="col">Найдено точек</th>
-                        <th scope="col">Точки</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    <c:forEach items="${previousSnapshotSearch}" var="snapshotSearch">
-                        <tr>
-                            <td><c:out value="${snapshotSearch.snapshotId}"/></td>
-                            <td><c:out value="${snapshotSearch.resultCount}"/></td>
                             <td>
-                                <c:forEach items="${snapshotSearch.matches}" var="point">
-                                    <span>
-                                        #<c:out value="${point.id}"/>
-                                        (<c:out value="${point.x}"/>,
-                                        <c:out value="${point.y}"/>)
-                                    </span>
-                                </c:forEach>
+                                <c:if test="${snapshot.id eq currentSnapshotId}">
+                                    <span class="badge">Текущий</span>
+                                </c:if>
+                            </td>
+                            <td>
+                                <c:choose>
+                                    <c:when test="${snapshot.id eq currentSnapshotId}">
+                                        <button class="button-secondary button-small"
+                                                type="button"
+                                                disabled>
+                                            Текущий
+                                        </button>
+                                    </c:when>
+                                    <c:otherwise>
+                                        <form action="${pageContext.request.contextPath}/area-check"
+                                              method="post"
+                                              class="inline-form">
+                                            <input type="hidden"
+                                                   name="theme"
+                                                   value="<c:out value='${param.theme}'/>">
+                                            <input type="hidden"
+                                                   name="snapshotId"
+                                                   value="<c:out value='${snapshot.id}'/>">
+                                            <button class="button-secondary button-small"
+                                                    type="submit"
+                                                    name="action"
+                                                    value="rollbackToSnapshot">
+                                                Восстановить
+                                            </button>
+                                        </form>
+                                    </c:otherwise>
+                                </c:choose>
                             </td>
                         </tr>
                     </c:forEach>
@@ -173,13 +280,59 @@
             </div>
         </c:when>
         <c:otherwise>
-            <p>Предыдущих snapshots нет.</p>
+            <p>Snapshots отсутствуют. Текущие точки при этом сохранены.</p>
         </c:otherwise>
     </c:choose>
 </section>
 
 <section class="panel wal-panel">
-    <h2>WAL-журнал операций текущей сессии</h2>
+    <div class="section-heading">
+        <div>
+            <h2>WAL-журнал</h2>
+            <p>Состояние журнала хранится отдельно для каждой сессии.</p>
+        </div>
+    </div>
+
+    <c:choose>
+        <c:when test="${walEnabled}">
+            <div class="wal-state is-enabled">
+                WAL включён: новые операции записываются в журнал.
+            </div>
+
+            <form action="${pageContext.request.contextPath}/area-check"
+                  method="post">
+                <input type="hidden"
+                       name="theme"
+                       value="<c:out value='${param.theme}'/>">
+                <input type="hidden" name="walEnabled" value="false">
+                <button class="button-secondary"
+                        type="submit"
+                        name="action"
+                        value="toggleWal">
+                    Выключить WAL
+                </button>
+            </form>
+        </c:when>
+        <c:otherwise>
+            <div class="wal-state is-disabled">
+                WAL выключён: новые операции не записываются.
+                Старые записи сохранены.
+            </div>
+
+            <form action="${pageContext.request.contextPath}/area-check"
+                  method="post">
+                <input type="hidden"
+                       name="theme"
+                       value="<c:out value='${param.theme}'/>">
+                <input type="hidden" name="walEnabled" value="true">
+                <button type="submit"
+                        name="action"
+                        value="toggleWal">
+                    Включить WAL
+                </button>
+            </form>
+        </c:otherwise>
+    </c:choose>
 
     <c:choose>
         <c:when test="${not empty walEntries}">
@@ -187,7 +340,7 @@
                 <table>
                     <thead>
                     <tr>
-                        <th scope="col">Последовательность</th>
+                        <th scope="col">№</th>
                         <th scope="col">Операция</th>
                         <th scope="col">Snapshot</th>
                         <th scope="col">Описание</th>
@@ -199,7 +352,14 @@
                         <tr>
                             <td><c:out value="${entry.sequence}"/></td>
                             <td><c:out value="${entry.operation}"/></td>
-                            <td><c:out value="${entry.snapshotId}"/></td>
+                            <td>
+                                <c:choose>
+                                    <c:when test="${entry.snapshotId ge 0}">
+                                        #<c:out value="${entry.snapshotId}"/>
+                                    </c:when>
+                                    <c:otherwise>—</c:otherwise>
+                                </c:choose>
+                            </td>
                             <td><c:out value="${entry.details}"/></td>
                             <td><c:out value="${entry.createdAt}"/></td>
                         </tr>

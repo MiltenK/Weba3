@@ -13,6 +13,7 @@
 
   const yInput = document.getElementById("yInput");
   const radiusInput = document.getElementById("radiusValue");
+  const graphRadiusInput = document.getElementById("graphR");
 
   const radiusButtons = Array.from(
     document.querySelectorAll(".radius-button")
@@ -26,10 +27,13 @@
 
   const ALLOWED_R = [1, 1.5, 2, 2.5, 3];
   const ALLOWED_X = [-3, -2, -1, 0, 1, 2, 3, 4, 5];
+
   const X_MIN = -3;
   const X_MAX = 5;
   const Y_MIN = -5;
   const Y_MAX = 3;
+
+  const MAX_PLOT_RADIUS = 3;
   const CANVAS_PAD = 54;
   const EPSILON = 1e-9;
   const MAX_NUMBER_LENGTH = 64;
@@ -51,6 +55,11 @@
 
   let statusTimer = null;
 
+  function isIntegerField(input) {
+    return input.name.toLowerCase() === "pointid"
+      || input.dataset.integer === "true";
+  }
+
   function isNumericField(element) {
     if (!(element instanceof HTMLInputElement)) {
       return false;
@@ -69,7 +78,6 @@
 
   function sanitizeNumericValue(rawValue, input) {
     const value = String(rawValue ?? "");
-    const isNumberInput = input.type.toLowerCase() === "number";
 
     if (value.length > MAX_NUMBER_LENGTH) {
       return value.slice(0, MAX_NUMBER_LENGTH);
@@ -77,14 +85,21 @@
 
     let result = "";
     let separatorFound = false;
+    const integerField = isIntegerField(input);
+    const isNumberInput = input.type.toLowerCase() === "number";
 
     for (const character of value) {
       if (character >= "0" && character <= "9") {
         result += character;
-      } else if (character === "-" && result.length === 0) {
+      } else if (
+        !integerField
+        && character === "-"
+        && result.length === 0
+      ) {
         result += character;
       } else if (
-        (character === "." || character === ",")
+        !integerField
+        && (character === "." || character === ",")
         && !separatorFound
         && (!isNumberInput || character !== ",")
       ) {
@@ -184,6 +199,7 @@
         currentValue.slice(0, selection.start),
         input
       ).length;
+
       newEnd = sanitizeNumericValue(
         currentValue.slice(0, selection.end),
         input
@@ -217,10 +233,17 @@
   }
 
   function normalizeCompleteNumber(rawValue, input) {
-    let value = sanitizeNumericValue(String(rawValue ?? "").trim(), input);
+    let value = sanitizeNumericValue(
+      String(rawValue ?? "").trim(),
+      input
+    );
 
     if (value === "" || value === "-") {
       return "";
+    }
+
+    if (isIntegerField(input)) {
+      return value;
     }
 
     const negative = value.startsWith("-");
@@ -273,7 +296,8 @@
   }
 
   function isWithinRadius(value, radius) {
-    return value >= -radius - EPSILON && value <= radius + EPSILON;
+    return value >= -radius - EPSILON
+      && value <= radius + EPSILON;
   }
 
   function isValidGraphPoint(x, y, radius) {
@@ -359,7 +383,9 @@
     }
 
     let valid = true;
-    const selectedX = xInputs.filter(input => input.checked && !input.disabled);
+    const selectedX = xInputs.filter(
+      input => input.checked && !input.disabled
+    );
     const radius = getChosenRadius();
 
     let xMessage = "";
@@ -389,7 +415,8 @@
         seenXValues.add(normalizedX);
 
         if (radius !== null && !isWithinRadius(x, radius)) {
-          xMessage = "Все выбранные значения X должны находиться в диапазоне [-R; R].";
+          xMessage =
+            "Все выбранные значения X должны находиться в диапазоне [-R; R].";
           break;
         }
       }
@@ -420,7 +447,10 @@
 
     if (radius === null) {
       valid = false;
-      setError(rError, showErrors ? "Выберите допустимое значение R." : "");
+      setError(
+        rError,
+        showErrors ? "Выберите допустимое значение R." : ""
+      );
     } else {
       setError(rError, "");
     }
@@ -432,13 +462,15 @@
     return valid;
   }
 
-  function getPlotMetrics(radius) {
+  function getPlotMetrics() {
     const width = canvas.width;
     const height = canvas.height;
     const cx = width / 2;
     const cy = height / 2;
     const plotRadius = Math.min(width, height) / 2 - CANVAS_PAD;
-    const unit = plotRadius / radius;
+
+    // Масштаб не меняется при выборе R: поэтому область меняет размер.
+    const unit = plotRadius / MAX_PLOT_RADIUS;
 
     return {
       width,
@@ -457,48 +489,58 @@
       return;
     }
 
-    const metrics = getPlotMetrics(radius);
-    const { width, height, cx, cy, plotRadius, toX, toY } = metrics;
+    const metrics = getPlotMetrics();
+    const {
+      width,
+      height,
+      cx,
+      cy,
+      plotRadius,
+      unit,
+      toX,
+      toY
+    } = metrics;
+
+    const areaRadius = radius * unit;
 
     ctx.clearRect(0, 0, width, height);
     ctx.fillStyle = "#f1f1f1";
     ctx.fillRect(0, 0, width, height);
 
-    //ctx.fillStyle = "rgba(35, 132, 245, 0.68)";
     ctx.fillStyle = "rgba(35, 132, 245, 0.38)";
     ctx.strokeStyle = "#1269c7";
     ctx.lineWidth = 2;
 
-    // Треугольник во II четверти.
+    // Треугольник: x <= 0, y >= 0, y <= x + R.
     ctx.beginPath();
     ctx.moveTo(toX(-radius), toY(0));
     ctx.lineTo(toX(0), toY(0));
-    ctx.lineTo(toX(0), toY(radius / 2));
+    ctx.lineTo(toX(0), toY(radius));
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Четверть круга в III четверти.
+    // Четверть круга: x >= 0, y <= 0.
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    ctx.lineTo(toX(-radius), toY(0));
+    ctx.lineTo(toX(radius), toY(0));
     ctx.arc(
       cx,
       cy,
-      plotRadius,
-      Math.PI,
+      areaRadius,
+      0,
       Math.PI / 2,
-      true
+      false
     );
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Прямоугольник в IV четверти.
+    // Прямоугольник: -R <= x <= 0, -R <= y <= 0.
     ctx.beginPath();
     ctx.moveTo(toX(0), toY(0));
-    ctx.lineTo(toX(radius), toY(0));
-    ctx.lineTo(toX(radius), toY(-radius));
+    ctx.lineTo(toX(-radius), toY(0));
+    ctx.lineTo(toX(-radius), toY(-radius));
     ctx.lineTo(toX(0), toY(-radius));
     ctx.closePath();
     ctx.fill();
@@ -509,7 +551,15 @@
   }
 
   function drawAxes(metrics, radius) {
-    const { width, height, cx, cy, plotRadius, toX, toY } = metrics;
+    const {
+      width,
+      height,
+      cx,
+      cy,
+      plotRadius,
+      toX,
+      toY
+    } = metrics;
 
     const left = cx - plotRadius;
     const right = cx + plotRadius;
@@ -552,8 +602,7 @@
     ctx.fillText("y", cx + 9, top - 11);
 
     const tickLength = 6;
-
-    const xTicks = [
+    const ticks = [
       [-radius, "-R"],
       [-radius / 2, "-R/2"],
       [radius / 2, "R/2"],
@@ -563,7 +612,7 @@
     ctx.font = "12px Arial";
     ctx.textAlign = "center";
 
-    for (const [value, label] of xTicks) {
+    for (const [value, label] of ticks) {
       const px = toX(value);
 
       ctx.beginPath();
@@ -574,16 +623,9 @@
       ctx.fillText(label, px, cy + 21);
     }
 
-    const yTicks = [
-      [-radius, "-R"],
-      [-radius / 2, "-R/2"],
-      [radius / 2, "R/2"],
-      [radius, "R"]
-    ];
-
     ctx.textAlign = "left";
 
-    for (const [value, label] of yTicks) {
+    for (const [value, label] of ticks) {
       const py = toY(value);
 
       ctx.beginPath();
@@ -608,8 +650,8 @@
       historyBody.querySelectorAll("tr[data-x][data-y]")
     );
 
-    // Рисуем старые точки сначала, новую — поверх них.
-    for (let index = rows.length - 1; index >= 0; index--) {
+    // Точки идут по ID от старых к новым — новые рисуются поверх.
+    for (let index = 0; index < rows.length; index++) {
       const row = rows[index];
       const x = Number(row.dataset.x);
       const y = Number(row.dataset.y);
@@ -621,7 +663,6 @@
       const px = metrics.toX(x);
       const py = metrics.toY(y);
 
-      // Если точка при текущем масштабе вне canvas, она не видна.
       if (px < 0 || px > metrics.width || py < 0 || py > metrics.height) {
         continue;
       }
@@ -632,16 +673,22 @@
       ctx.beginPath();
 
       if (!valid) {
-        ctx.fillStyle = "#1f56cf"; // невалидная — синяя
+        ctx.fillStyle = "#1f56cf";
       } else if (hit) {
-        ctx.fillStyle = "#168323"; // попадание — зелёное
+        ctx.fillStyle = "#168323";
       } else {
-        ctx.fillStyle = "#c62828"; // промах — красный
+        ctx.fillStyle = "#c62828";
       }
 
       ctx.strokeStyle = "#fff";
       ctx.lineWidth = 1.5;
-      ctx.arc(px, py, index === 0 ? 6 : 4.5, 0, Math.PI * 2);
+      ctx.arc(
+        px,
+        py,
+        index === rows.length - 1 ? 6 : 4.5,
+        0,
+        Math.PI * 2
+      );
       ctx.fill();
       ctx.stroke();
     }
@@ -659,7 +706,9 @@
     });
 
     if (yInput) {
-      yInput.addEventListener("input", () => validateForm(true));
+      yInput.addEventListener("input", () => {
+        validateForm(true);
+      });
     }
 
     radiusButtons.forEach(button => {
@@ -674,6 +723,10 @@
 
         if (canvas) {
           canvas.dataset.r = value;
+        }
+
+        if (graphRadiusInput) {
+          graphRadiusInput.value = value;
         }
 
         radiusButtons.forEach(other => {
@@ -716,9 +769,8 @@
 
       const graphXInput = document.getElementById("graphX");
       const graphYInput = document.getElementById("graphY");
-      const graphRInput = document.getElementById("graphR");
 
-      if (!graphXInput || !graphYInput || !graphRInput) {
+      if (!graphXInput || !graphYInput || !graphRadiusInput) {
         showStatus("Не найдены поля отправки координат точки.", "err");
         return;
       }
@@ -732,7 +784,7 @@
 
       const px = (event.clientX - rect.left) * canvas.width / rect.width;
       const py = (event.clientY - rect.top) * canvas.height / rect.height;
-      const metrics = getPlotMetrics(radius);
+      const metrics = getPlotMetrics();
 
       const x = (px - metrics.cx) / metrics.unit;
       const y = (metrics.cy - py) / metrics.unit;
@@ -755,7 +807,7 @@
 
       graphXInput.value = String(roundedX);
       graphYInput.value = String(roundedY);
-      graphRInput.value = String(radius);
+      graphRadiusInput.value = String(radius);
 
       if (typeof graphForm.requestSubmit === "function") {
         graphForm.requestSubmit();

@@ -9,9 +9,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NavigableMap;
 import java.util.Objects;
-import java.util.TreeMap;
 
 public final class PointIndex implements Serializable {
     private static final long serialVersionUID = 1L;
@@ -20,99 +18,91 @@ public final class PointIndex implements Serializable {
     private static final int BLOOM_HASH_COUNT = 4;
 
     private final Map<Long, PointResult> pointsById = new HashMap<>();
-    private final NavigableMap<Double, NavigableMap<Long, PointResult>> pointsByX =
-            new TreeMap<>();
+    private final Map<Point, PointResult> pointsByPoint = new HashMap<>();
+
     private final BitSet idBloomFilter = new BitSet(BLOOM_FILTER_SIZE);
-    private final BitSet xBloomFilter = new BitSet(BLOOM_FILTER_SIZE);
+    private final BitSet pointBloomFilter = new BitSet(BLOOM_FILTER_SIZE);
 
-    public synchronized void add(PointResult point) {
-        Objects.requireNonNull(point, "point");
+    public synchronized void add(PointResult result) {
+        Objects.requireNonNull(result, "result");
 
-        if (!Double.isFinite(point.getX())) {
-            throw new IllegalArgumentException("Значение X должно быть конечным числом.");
-        }
+        Point point = result.getPoint();
+
         if (pointsById.containsKey(point.getId())) {
             throw new IllegalArgumentException(
                     "Точка с таким идентификатором уже существует."
             );
         }
 
-        pointsById.put(point.getId(), point);
+        if (pointsByPoint.containsKey(point)) {
+            throw new IllegalArgumentException("Такая точка уже существует.");
+        }
 
-        double normalizedX = normalizeZero(point.getX());
-        NavigableMap<Long, PointResult> pointsAtX =
-                pointsByX.computeIfAbsent(normalizedX, key -> new TreeMap<>());
-        pointsAtX.put(point.getId(), point);
+        pointsById.put(point.getId(), result);
+        pointsByPoint.put(point, result);
 
         addToBloomFilter(idBloomFilter, point.getId());
-        addToBloomFilter(xBloomFilter, Double.doubleToLongBits(normalizedX));
+        addToBloomFilter(pointBloomFilter, pointFilterKey(point));
     }
 
     public synchronized PointResult findById(long id) {
         return pointsById.get(id);
     }
 
+    /**
+     * Ищет точку по полному объекту Point: id, x и y.
+     */
+    public synchronized PointResult findByPoint(Point point) {
+        if (point == null
+                || !mightContainInBloomFilter(
+                pointBloomFilter,
+                pointFilterKey(point)
+        )) {
+            return null;
+        }
+
+        return pointsByPoint.get(point);
+    }
+
+    public synchronized PointResult findPoint(Point point) {
+        return findByPoint(point);
+    }
+
     public synchronized boolean mightContainId(long id) {
         return mightContainInBloomFilter(idBloomFilter, id);
     }
 
-    public synchronized boolean mightContainX(double x) {
-        if (!Double.isFinite(x)) {
-            return false;
-        }
-
-        double normalizedX = normalizeZero(x);
-        return mightContainInBloomFilter(
-                xBloomFilter,
-                Double.doubleToLongBits(normalizedX)
+    public synchronized boolean mightContainPoint(Point point) {
+        return point != null
+                && mightContainInBloomFilter(
+                pointBloomFilter,
+                pointFilterKey(point)
         );
     }
 
-    public synchronized List<PointResult> findXRange(double minX, double maxX) {
-        if (!isValidRange(minX, maxX)) {
-            return Collections.emptyList();
-        }
-
-        double normalizedMinX = normalizeZero(minX);
-        double normalizedMaxX = normalizeZero(maxX);
-        NavigableMap<Double, NavigableMap<Long, PointResult>> range =
-                pointsByX.subMap(normalizedMinX, true, normalizedMaxX, true);
-
-        List<PointResult> matches = new ArrayList<>();
-        for (NavigableMap<Long, PointResult> pointsAtX : range.values()) {
-            matches.addAll(pointsAtX.values());
-        }
-
-        matches.sort(Comparator.comparingLong(PointResult::getId));
-        return Collections.unmodifiableList(matches);
-    }
-
-    public static List<PointResult> findXRangeLinear(
+    public static PointResult findByPointLinear(
             Collection<PointResult> points,
-            double minX,
-            double maxX
+            Point point
     ) {
         Objects.requireNonNull(points, "points");
 
-        if (!isValidRange(minX, maxX)) {
-            return Collections.emptyList();
+        if (point == null) {
+            return null;
         }
 
-        List<PointResult> matches = new ArrayList<>();
-        for (PointResult point : points) {
-            if (point != null && point.getX() >= minX && point.getX() <= maxX) {
-                matches.add(point);
+        for (PointResult result : points) {
+            if (result != null && point.equals(result.getPoint())) {
+                return result;
             }
         }
 
-        matches.sort(Comparator.comparingLong(PointResult::getId));
-        return Collections.unmodifiableList(matches);
+        return null;
     }
 
     public synchronized List<PointResult> getAll() {
-        List<PointResult> points = new ArrayList<>(pointsById.values());
-        points.sort(Comparator.comparingLong(PointResult::getId));
-        return Collections.unmodifiableList(points);
+        List<PointResult> result = new ArrayList<>(pointsById.values());
+        result.sort(Comparator.comparingLong(PointResult::getId));
+        return Collections.unmodifiableList(result);
     }
 
     public synchronized int size() {
@@ -125,19 +115,21 @@ public final class PointIndex implements Serializable {
 
     public synchronized void clear() {
         pointsById.clear();
-        pointsByX.clear();
+        pointsByPoint.clear();
         idBloomFilter.clear();
-        xBloomFilter.clear();
+        pointBloomFilter.clear();
     }
 
-    private static boolean isValidRange(double minX, double maxX) {
-        return Double.isFinite(minX)
-                && Double.isFinite(maxX)
-                && minX <= maxX;
-    }
+    private static long pointFilterKey(Point point) {
+        long idHash = mix64(point.getId());
+        long xHash = mix64(Double.doubleToLongBits(point.getX()));
+        long yHash = mix64(Double.doubleToLongBits(point.getY()));
 
-    private static double normalizeZero(double value) {
-        return value == 0.0 ? 0.0 : value;
+        return mix64(
+                idHash
+                        ^ Long.rotateLeft(xHash, 21)
+                        ^ Long.rotateLeft(yHash, 42)
+        );
     }
 
     private static void addToBloomFilter(BitSet bloomFilter, long value) {
@@ -146,12 +138,16 @@ public final class PointIndex implements Serializable {
         }
     }
 
-    private static boolean mightContainInBloomFilter(BitSet bloomFilter, long value) {
+    private static boolean mightContainInBloomFilter(
+            BitSet bloomFilter,
+            long value
+    ) {
         for (int i = 0; i < BLOOM_HASH_COUNT; i++) {
             if (!bloomFilter.get(bloomPosition(value, i))) {
                 return false;
             }
         }
+
         return true;
     }
 
@@ -159,6 +155,7 @@ public final class PointIndex implements Serializable {
         long firstHash = mix64(value + 0x9E3779B97F4A7C15L);
         long secondHash = mix64(value ^ 0xC2B2AE3D27D4EB4FL) | 1L;
         long combinedHash = firstHash + hashNumber * secondHash;
+
         return (int) Long.remainderUnsigned(combinedHash, BLOOM_FILTER_SIZE);
     }
 

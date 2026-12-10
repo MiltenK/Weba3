@@ -22,14 +22,23 @@
 <c:set var="radiusThreeSelected" value="${selectedRadius eq '3'}"/>
 
 <main class="page-content">
-    <section class="panel">
+    <section class="panel page-intro">
         <h2>Проверка точки</h2>
-        <p>Выберите одно или несколько значений X, введите Y и выберите радиус R.</p>
+        <p>
+            Выберите X, задайте Y и радиус R. Проверка выполняется отдельной
+            кнопкой, а результат сохраняется в истории текущей сессии.
+        </p>
     </section>
 
     <c:if test="${not empty validationError}">
         <div class="validation-error" role="alert">
             <c:out value="${validationError}"/>
+        </div>
+    </c:if>
+
+    <c:if test="${not empty operationMessage}">
+        <div class="success-message" role="status">
+            <c:out value="${operationMessage}"/>
         </div>
     </c:if>
 
@@ -46,6 +55,7 @@
               action="${pageContext.request.contextPath}/area-check"
               method="post"
               novalidate>
+            <input type="hidden" name="action" value="checkPoints">
             <input type="hidden" name="source" value="form">
             <input type="hidden"
                    name="theme"
@@ -66,25 +76,13 @@
                             </c:if>
                         </c:forEach>
 
-                        <c:choose>
-                            <c:when test="${xSelected}">
-                                <label>
-                                    <input type="checkbox"
-                                           name="x"
-                                           value="${xValue}"
-                                           checked="checked">
-                                    <c:out value="${xValue}"/>
-                                </label>
-                            </c:when>
-                            <c:otherwise>
-                                <label>
-                                    <input type="checkbox"
-                                           name="x"
-                                           value="${xValue}">
-                                    <c:out value="${xValue}"/>
-                                </label>
-                            </c:otherwise>
-                        </c:choose>
+                        <label>
+                            <input type="checkbox"
+                                   name="x"
+                                   value="${xValue}"
+                                   <c:if test="${xSelected}">checked="checked"</c:if>>
+                            <c:out value="${xValue}"/>
+                        </label>
                     </c:forTokens>
                 </div>
 
@@ -116,27 +114,37 @@
 
                 <div class="radius-options">
                     <button type="button"
-                            class="${radiusOneSelected ? 'radius-button active' : 'radius-button'}"
+                            class="${radiusOneSelected
+                                    ? 'radius-button active'
+                                    : 'radius-button'}"
                             data-r="1"
                             aria-pressed="${radiusOneSelected}">1</button>
 
                     <button type="button"
-                            class="${radiusOneHalfSelected ? 'radius-button active' : 'radius-button'}"
+                            class="${radiusOneHalfSelected
+                                    ? 'radius-button active'
+                                    : 'radius-button'}"
                             data-r="1.5"
                             aria-pressed="${radiusOneHalfSelected}">1.5</button>
 
                     <button type="button"
-                            class="${radiusTwoSelected ? 'radius-button active' : 'radius-button'}"
+                            class="${radiusTwoSelected
+                                    ? 'radius-button active'
+                                    : 'radius-button'}"
                             data-r="2"
                             aria-pressed="${radiusTwoSelected}">2</button>
 
                     <button type="button"
-                            class="${radiusTwoHalfSelected ? 'radius-button active' : 'radius-button'}"
+                            class="${radiusTwoHalfSelected
+                                    ? 'radius-button active'
+                                    : 'radius-button'}"
                             data-r="2.5"
                             aria-pressed="${radiusTwoHalfSelected}">2.5</button>
 
                     <button type="button"
-                            class="${radiusThreeSelected ? 'radius-button active' : 'radius-button'}"
+                            class="${radiusThreeSelected
+                                    ? 'radius-button active'
+                                    : 'radius-button'}"
                             data-r="3"
                             aria-pressed="${radiusThreeSelected}">3</button>
                 </div>
@@ -145,14 +153,19 @@
             </fieldset>
 
             <div class="form-actions">
-                <button id="submitBtn" type="submit">Проверить точки</button>
+                <button id="submitBtn" type="submit">
+                    Проверить и сохранить точки
+                </button>
             </div>
         </form>
     </section>
 
     <section class="panel graph-panel">
         <h2>График</h2>
-        <p>Нажмите на график, чтобы отправить точку с выбранным радиусом.</p>
+        <p>
+            Область на графике меняет размер при выборе R.
+            Нажмите на график, чтобы проверить точку.
+        </p>
 
         <div class="graph-container">
             <canvas id="plot"
@@ -171,6 +184,7 @@
               action="${pageContext.request.contextPath}/area-check"
               method="post"
               hidden>
+            <input type="hidden" name="action" value="checkPoints">
             <input type="hidden" name="source" value="graph">
             <input type="hidden"
                    name="theme"

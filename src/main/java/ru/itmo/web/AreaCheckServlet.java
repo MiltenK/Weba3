@@ -23,6 +23,8 @@ public final class AreaCheckServlet extends HttpServlet {
 
     private static final Pattern NUMBER_PATTERN =
             Pattern.compile("-?\\d+(?:[.,]\\d+)?");
+    private static final Pattern INTEGER_PATTERN =
+            Pattern.compile("\\d+");
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -35,35 +37,161 @@ public final class AreaCheckServlet extends HttpServlet {
             throws ServletException, IOException {
         request.setCharacterEncoding("UTF-8");
 
-        SessionHistory history = SessionHistory.getOrCreate(request.getSession(true));
+        SessionHistory history =
+                SessionHistory.getOrCreate(request.getSession(true));
         String action = request.getParameter("action");
 
-        if ("clear".equals(action)) {
-            history.clear();
-            forwardResult(request, response, history, Collections.emptyList());
-            return;
-        }
-
-        if ("rollback".equals(action)) {
-            request.setAttribute(
-                    "rollbackMessage",
-                    history.rollbackToPreviousSnapshot()
-                            ? "Выполнен откат к предыдущему snapshot."
-                            : "Предыдущий snapshot отсутствует."
-            );
-            forwardResult(request, response, history, Collections.emptyList());
-            return;
-        }
-
         try {
+            if ("clear".equals(action)) {
+                history.clear();
+                request.setAttribute(
+                        "operationMessage",
+                        "Точки очищены. Предыдущие snapshots сохранены."
+                );
+                forwardResult(request, response, history, Collections.emptyList());
+                return;
+            }
+
+            if ("createSnapshot".equals(action)) {
+                SessionHistory.Snapshot snapshot = history.createSnapshot();
+                request.setAttribute(
+                        "operationMessage",
+                        "Создан snapshot #" + snapshot.getId() + "."
+                );
+                forwardResult(request, response, history, Collections.emptyList());
+                return;
+            }
+
+            if ("deleteAllSnapshots".equals(action)) {
+                int deletedCount = history.deleteAllSnapshots();
+                request.setAttribute(
+                        "operationMessage",
+                        "Удалено snapshots: " + deletedCount
+                                + ". Текущие точки сохранены."
+                );
+                forwardResult(request, response, history, Collections.emptyList());
+                return;
+            }
+
+            if ("rollbackToSnapshot".equals(action)) {
+                long snapshotId = parseNonNegativeLong(
+                        request.getParameter("snapshotId"),
+                        "Укажите корректный ID snapshot."
+                );
+
+                if (history.rollbackToSnapshot(snapshotId)) {
+                    request.setAttribute(
+                            "operationMessage",
+                            "Восстановлено состояние snapshot #"
+                                    + snapshotId + "."
+                    );
+                } else {
+                    request.setAttribute(
+                            "operationMessage",
+                            "Snapshot #" + snapshotId + " недоступен."
+                    );
+                }
+
+                forwardResult(request, response, history, Collections.emptyList());
+                return;
+            }
+
+            // Совместимость со старой формой отката.
+            if ("rollback".equals(action)) {
+                request.setAttribute(
+                        "operationMessage",
+                        history.rollbackToPreviousSnapshot()
+                                ? "Выполнен откат к предыдущему snapshot."
+                                : "Предыдущий snapshot недоступен."
+                );
+                forwardResult(request, response, history, Collections.emptyList());
+                return;
+            }
+
+            if ("toggleWal".equals(action)) {
+                String rawWalEnabled = request.getParameter("walEnabled");
+
+                if (!"true".equalsIgnoreCase(rawWalEnabled)
+                        && !"false".equalsIgnoreCase(rawWalEnabled)) {
+                    throw new IllegalArgumentException(
+                            "Не удалось определить состояние WAL-журнала."
+                    );
+                }
+
+                boolean enabled = Boolean.parseBoolean(rawWalEnabled);
+                history.setWalEnabled(enabled);
+
+                request.setAttribute(
+                        "operationMessage",
+                        enabled
+                                ? "WAL-журнал включён."
+                                : "WAL-журнал выключен. Старые записи сохранены."
+                );
+                forwardResult(request, response, history, Collections.emptyList());
+                return;
+            }
+
+            if ("searchPoint".equals(action)) {
+                Point searchedPoint = parsePoint(request);
+                PointResult found = history.searchPoint(searchedPoint);
+
+                request.setAttribute("pointSearchPerformed", true);
+                request.setAttribute("pointSearchFound", found != null);
+                request.setAttribute("searchedPoint", searchedPoint);
+                request.setAttribute("searchedPointResult", found);
+                request.setAttribute(
+                        "pointSearchComparison",
+                        history.compareSearchStrategies(searchedPoint)
+                );
+
+                request.setAttribute(
+                        "submittedPointId",
+                        Long.toString(searchedPoint.getId())
+                );
+                request.setAttribute(
+                        "submittedPointX",
+                        Double.toString(searchedPoint.getX())
+                );
+                request.setAttribute(
+                        "submittedPointY",
+                        Double.toString(searchedPoint.getY())
+                );
+
+                forwardResult(request, response, history, Collections.emptyList());
+                return;
+            }
+
             List<PointResult> candidates = parsePoints(request);
             List<PointResult> addedPoints = history.addAll(candidates);
             forwardResult(request, response, history, addedPoints);
         } catch (IllegalArgumentException exception) {
             request.setAttribute("validationError", exception.getMessage());
-            request.setAttribute("submittedX", request.getParameterValues("x"));
-            request.setAttribute("submittedY", request.getParameter("y"));
-            request.setAttribute("submittedR", getRadiusParameter(request));
+
+            if ("searchPoint".equals(action)) {
+                request.setAttribute(
+                        "submittedPointId",
+                        request.getParameter("pointId")
+                );
+                request.setAttribute(
+                        "submittedPointX",
+                        request.getParameter("pointX")
+                );
+                request.setAttribute(
+                        "submittedPointY",
+                        request.getParameter("pointY")
+                );
+            } else {
+                request.setAttribute(
+                        "submittedX",
+                        request.getParameterValues("x")
+                );
+                request.setAttribute("submittedY", request.getParameter("y"));
+                request.setAttribute(
+                        "submittedR",
+                        getRadiusParameter(request)
+                );
+            }
+
             prepareHistoryAttributes(request, history);
             request.getRequestDispatcher(INDEX_PATH).forward(request, response);
         }
@@ -75,28 +203,67 @@ public final class AreaCheckServlet extends HttpServlet {
         }
 
         String value = rawValue.trim();
+
         if (value.isEmpty()
                 || value.length() > MAX_NUMBER_LENGTH
                 || !NUMBER_PATTERN.matcher(value).matches()) {
-            throw new IllegalArgumentException("Введите корректное числовое значение.");
+            throw new IllegalArgumentException(
+                    "Введите корректное числовое значение."
+            );
         }
 
         double parsedValue;
         try {
             parsedValue = Double.parseDouble(value.replace(',', '.'));
         } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("Введите корректное числовое значение.");
+            throw new IllegalArgumentException(
+                    "Введите корректное числовое значение."
+            );
         }
 
         if (!Double.isFinite(parsedValue)) {
-            throw new IllegalArgumentException("Числовое значение должно быть конечным.");
+            throw new IllegalArgumentException(
+                    "Числовое значение должно быть конечным."
+            );
         }
 
         return parsedValue;
     }
 
+    private Point parsePoint(HttpServletRequest request) {
+        long id = parseNonNegativeLong(
+                request.getParameter("pointId"),
+                "Введите корректный ID точки."
+        );
+        double x = parseNumber(request.getParameter("pointX"));
+        double y = parseNumber(request.getParameter("pointY"));
+
+        return new Point(id, x, y);
+    }
+
+    private long parseNonNegativeLong(String rawValue, String errorMessage) {
+        if (rawValue == null) {
+            throw new IllegalArgumentException(errorMessage);
+        }
+
+        String value = rawValue.trim();
+
+        if (value.isEmpty()
+                || value.length() > MAX_NUMBER_LENGTH
+                || !INTEGER_PATTERN.matcher(value).matches()) {
+            throw new IllegalArgumentException(errorMessage);
+        }
+
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException(errorMessage);
+        }
+    }
+
     private List<PointResult> parsePoints(HttpServletRequest request) {
         String[] rawXValues = request.getParameterValues("x");
+
         if (rawXValues == null) {
             String singleXValue = request.getParameter("x");
             if (singleXValue != null) {
@@ -105,10 +272,14 @@ public final class AreaCheckServlet extends HttpServlet {
         }
 
         if (rawXValues == null || rawXValues.length == 0) {
-            throw new IllegalArgumentException("Выберите хотя бы одно значение X.");
+            throw new IllegalArgumentException(
+                    "Выберите хотя бы одно значение X."
+            );
         }
 
-        boolean graphPoint = "graph".equalsIgnoreCase(request.getParameter("source"));
+        boolean graphPoint =
+                "graph".equalsIgnoreCase(request.getParameter("source"));
+
         if (graphPoint && rawXValues.length != 1) {
             throw new IllegalArgumentException(
                     "Для точки на графике укажите одно значение X."
@@ -116,7 +287,9 @@ public final class AreaCheckServlet extends HttpServlet {
         }
 
         if (!graphPoint && rawXValues.length > MAX_FORM_X_SELECTIONS) {
-            throw new IllegalArgumentException("Выбрано слишком много значений X.");
+            throw new IllegalArgumentException(
+                    "Выбрано слишком много значений X."
+            );
         }
 
         double y = parseNumber(request.getParameter("y"));
@@ -131,12 +304,15 @@ public final class AreaCheckServlet extends HttpServlet {
             long xKey = Double.doubleToLongBits(normalizedX);
 
             if (!seenXValues.add(xKey)) {
-                throw new IllegalArgumentException("Значения X не должны повторяться.");
+                throw new IllegalArgumentException(
+                        "Значения X не должны повторяться."
+                );
             }
 
+            Point point = new Point(0, x, y);
             boolean valid = graphPoint
-                    ? AreaChecker.isValidGraphPoint(x, y, r)
-                    : AreaChecker.isValidFormPoint(x, y, r);
+                    ? AreaChecker.isValidGraphPoint(point, r)
+                    : AreaChecker.isValidFormPoint(point, r);
 
             if (!valid) {
                 throw new IllegalArgumentException(
@@ -145,11 +321,9 @@ public final class AreaCheckServlet extends HttpServlet {
             }
 
             candidates.add(new PointResult(
-                    0,
-                    x,
-                    y,
+                    point,
                     r,
-                    AreaChecker.isHit(x, y, r)
+                    AreaChecker.isHit(point, r)
             ));
         }
 
@@ -158,9 +332,11 @@ public final class AreaCheckServlet extends HttpServlet {
 
     private String getRadiusParameter(HttpServletRequest request) {
         String radius = request.getParameter("r");
+
         if (radius == null || radius.trim().isEmpty()) {
             radius = request.getParameter("radius");
         }
+
         return radius;
     }
 
@@ -185,14 +361,13 @@ public final class AreaCheckServlet extends HttpServlet {
         request.setAttribute("snapshots", history.getSnapshots());
         request.setAttribute("walEntries", history.getWalEntries());
         request.setAttribute("wal", history.getWalEntries());
+        request.setAttribute("walEnabled", history.isWalEnabled());
+        request.setAttribute("snapshotCount", history.getSnapshotCount());
+        request.setAttribute(
+                "currentSnapshotId",
+                history.getCurrentSnapshotId()
+        );
+        request.setAttribute("currentSnapshot", history.getCurrentSnapshot());
         request.setAttribute("rollbackAvailable", history.isRollbackAvailable());
-        request.setAttribute(
-                "searchComparison",
-                history.compareSearchStrategies(AreaChecker.X_MIN, AreaChecker.X_MAX)
-        );
-        request.setAttribute(
-                "previousSnapshotSearch",
-                history.searchPreviousSnapshots(AreaChecker.X_MIN, AreaChecker.X_MAX)
-        );
     }
 }

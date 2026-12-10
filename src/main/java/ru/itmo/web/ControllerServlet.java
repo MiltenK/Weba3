@@ -15,7 +15,8 @@ public final class ControllerServlet extends HttpServlet {
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
-        SessionHistory history = SessionHistory.getOrCreate(request.getSession(true));
+        SessionHistory history =
+                SessionHistory.getOrCreate(request.getSession(true));
 
         request.setAttribute("history", history);
         request.setAttribute("points", history.getPoints());
@@ -23,15 +24,14 @@ public final class ControllerServlet extends HttpServlet {
         request.setAttribute("snapshots", history.getSnapshots());
         request.setAttribute("walEntries", history.getWalEntries());
         request.setAttribute("wal", history.getWalEntries());
+        request.setAttribute("walEnabled", history.isWalEnabled());
+        request.setAttribute("snapshotCount", history.getSnapshotCount());
+        request.setAttribute(
+                "currentSnapshotId",
+                history.getCurrentSnapshotId()
+        );
+        request.setAttribute("currentSnapshot", history.getCurrentSnapshot());
         request.setAttribute("rollbackAvailable", history.isRollbackAvailable());
-        request.setAttribute(
-                "searchComparison",
-                history.compareSearchStrategies(AreaChecker.X_MIN, AreaChecker.X_MAX)
-        );
-        request.setAttribute(
-                "previousSnapshotSearch",
-                history.searchPreviousSnapshots(AreaChecker.X_MIN, AreaChecker.X_MAX)
-        );
 
         request.getRequestDispatcher(INDEX_PATH).forward(request, response);
     }
