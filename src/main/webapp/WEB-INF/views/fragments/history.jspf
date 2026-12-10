@@ -1,0 +1,215 @@
+<%@ page pageEncoding="UTF-8" %>
+<section id="history" class="panel history-panel">
+    <h2>История точек</h2>
+
+    <div class="actions">
+        <form action="${pageContext.request.contextPath}/area-check" method="post">
+            <input type="hidden"
+                   name="theme"
+                   value="<c:out value='${param.theme}'/>">
+            <button class="button-secondary"
+                    type="submit"
+                    name="action"
+                    value="clear">
+                Очистить историю
+            </button>
+        </form>
+
+        <c:if test="${rollbackAvailable}">
+            <form action="${pageContext.request.contextPath}/area-check" method="post">
+                <input type="hidden"
+                       name="theme"
+                       value="<c:out value='${param.theme}'/>">
+                <button class="button-secondary"
+                        type="submit"
+                        name="action"
+                        value="rollback">
+                    Откатить snapshot
+                </button>
+            </form>
+        </c:if>
+    </div>
+
+    <c:choose>
+        <c:when test="${not empty points}">
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                    <tr>
+                        <th scope="col">ID</th>
+                        <th scope="col">X</th>
+                        <th scope="col">Y</th>
+                        <th scope="col">R</th>
+                        <th scope="col">Результат</th>
+                        <th scope="col">Время</th>
+                    </tr>
+                    </thead>
+                    <tbody id="historyBody">
+                    <c:forEach items="${points}" var="point">
+                        <tr data-x="<c:out value='${point.x}'/>"
+                            data-y="<c:out value='${point.y}'/>"
+                            data-valid="true"
+                            data-hit="<c:out value='${point.hit}'/>">
+                            <td><c:out value="${point.id}"/></td>
+                            <td><c:out value="${point.x}"/></td>
+                            <td><c:out value="${point.y}"/></td>
+                            <td><c:out value="${point.r}"/></td>
+                            <td>
+                                <c:choose>
+                                    <c:when test="${point.hit}">
+                                        <span class="hit">Попадание</span>
+                                    </c:when>
+                                    <c:otherwise>
+                                        <span class="miss">Промах</span>
+                                    </c:otherwise>
+                                </c:choose>
+                            </td>
+                            <td><c:out value="${point.createdAt}"/></td>
+                        </tr>
+                    </c:forEach>
+                    </tbody>
+                </table>
+            </div>
+        </c:when>
+        <c:otherwise>
+            <p>История пока пуста.</p>
+            <table hidden>
+                <tbody id="historyBody"></tbody>
+            </table>
+        </c:otherwise>
+    </c:choose>
+</section>
+
+<section class="panel snapshots-panel">
+    <h2>Snapshots</h2>
+
+    <c:choose>
+        <c:when test="${not empty snapshots}">
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                    <tr>
+                        <th scope="col">ID</th>
+                        <th scope="col">Родительский snapshot</th>
+                        <th scope="col">Количество точек</th>
+                        <th scope="col">Время создания</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <c:forEach items="${snapshots}" var="snapshot">
+                        <tr>
+                            <td><c:out value="${snapshot.id}"/></td>
+                            <td><c:out value="${snapshot.parentId}"/></td>
+                            <td><c:out value="${snapshot.pointCount}"/></td>
+                            <td><c:out value="${snapshot.createdAt}"/></td>
+                        </tr>
+                    </c:forEach>
+                    </tbody>
+                </table>
+            </div>
+        </c:when>
+        <c:otherwise>
+            <p>Snapshots отсутствуют.</p>
+        </c:otherwise>
+    </c:choose>
+</section>
+
+<section class="panel search-panel">
+    <h2>Сравнение поиска по X</h2>
+
+    <c:if test="${not empty searchComparison}">
+        <p>Результатов: <c:out value="${searchComparison.resultCount}"/>.</p>
+        <p>
+            Поиск с индексом:
+            <c:out value="${searchComparison.indexedNanos}"/> нс.
+        </p>
+        <p>
+            Поиск полным проходом:
+            <c:out value="${searchComparison.linearNanos}"/> нс.
+        </p>
+        <p>
+            <c:choose>
+                <c:when test="${searchComparison.sameResults}">
+                    Результаты поиска совпадают.
+                </c:when>
+                <c:otherwise>
+                    Результаты поиска отличаются.
+                </c:otherwise>
+            </c:choose>
+        </p>
+    </c:if>
+
+    <h3>Поиск в предыдущих snapshots</h3>
+
+    <c:choose>
+        <c:when test="${not empty previousSnapshotSearch}">
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                    <tr>
+                        <th scope="col">Snapshot</th>
+                        <th scope="col">Найдено точек</th>
+                        <th scope="col">Точки</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <c:forEach items="${previousSnapshotSearch}" var="snapshotSearch">
+                        <tr>
+                            <td><c:out value="${snapshotSearch.snapshotId}"/></td>
+                            <td><c:out value="${snapshotSearch.resultCount}"/></td>
+                            <td>
+                                <c:forEach items="${snapshotSearch.matches}" var="point">
+                                    <span>
+                                        #<c:out value="${point.id}"/>
+                                        (<c:out value="${point.x}"/>,
+                                        <c:out value="${point.y}"/>)
+                                    </span>
+                                </c:forEach>
+                            </td>
+                        </tr>
+                    </c:forEach>
+                    </tbody>
+                </table>
+            </div>
+        </c:when>
+        <c:otherwise>
+            <p>Предыдущих snapshots нет.</p>
+        </c:otherwise>
+    </c:choose>
+</section>
+
+<section class="panel wal-panel">
+    <h2>WAL-журнал операций текущей сессии</h2>
+
+    <c:choose>
+        <c:when test="${not empty walEntries}">
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                    <tr>
+                        <th scope="col">Последовательность</th>
+                        <th scope="col">Операция</th>
+                        <th scope="col">Snapshot</th>
+                        <th scope="col">Описание</th>
+                        <th scope="col">Время</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <c:forEach items="${walEntries}" var="entry">
+                        <tr>
+                            <td><c:out value="${entry.sequence}"/></td>
+                            <td><c:out value="${entry.operation}"/></td>
+                            <td><c:out value="${entry.snapshotId}"/></td>
+                            <td><c:out value="${entry.details}"/></td>
+                            <td><c:out value="${entry.createdAt}"/></td>
+                        </tr>
+                    </c:forEach>
+                    </tbody>
+                </table>
+            </div>
+        </c:when>
+        <c:otherwise>
+            <p>Записей пока нет.</p>
+        </c:otherwise>
+    </c:choose>
+</section>

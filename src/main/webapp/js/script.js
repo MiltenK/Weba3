@@ -25,18 +25,190 @@
   const statusEl = document.getElementById("status");
 
   const ALLOWED_R = [1, 1.5, 2, 2.5, 3];
+  const ALLOWED_X = [-3, -2, -1, 0, 1, 2, 3, 4, 5];
   const X_MIN = -3;
   const X_MAX = 5;
   const Y_MIN = -5;
   const Y_MAX = 3;
   const CANVAS_PAD = 54;
+  const EPSILON = 1e-9;
+  const MAX_NUMBER_LENGTH = 64;
+  const MAX_FORM_X_SELECTIONS = 9;
+
+  const NUMBER_PATTERN = /^-?\d+(?:[.,]\d+)?$/;
+  const NUMERIC_FIELD_NAMES = new Set(["x", "y", "r", "radius"]);
+  const NUMERIC_FIELD_IDS = new Set([
+    "x",
+    "y",
+    "r",
+    "radius",
+    "xinput",
+    "yinput",
+    "rinput",
+    "radiusinput",
+    "radiusvalue"
+  ]);
 
   let statusTimer = null;
 
-  function parseStrictNumber(raw) {
-    const value = String(raw ?? "").trim();
+  function isNumericField(element) {
+    if (!(element instanceof HTMLInputElement)) {
+      return false;
+    }
 
-    if (!/^-?\d+(?:[.,]\d+)?$/.test(value)) {
+    const type = element.type.toLowerCase();
+    if (type !== "text" && type !== "number") {
+      return false;
+    }
+
+    return element.hasAttribute("data-numeric")
+      || element.classList.contains("numeric-input")
+      || NUMERIC_FIELD_NAMES.has(element.name.toLowerCase())
+      || NUMERIC_FIELD_IDS.has(element.id.toLowerCase());
+  }
+
+  function sanitizeNumericValue(rawValue, input) {
+    const value = String(rawValue ?? "");
+    const isNumberInput = input.type.toLowerCase() === "number";
+
+    if (value.length > MAX_NUMBER_LENGTH) {
+      return value.slice(0, MAX_NUMBER_LENGTH);
+    }
+
+    let result = "";
+    let separatorFound = false;
+
+    for (const character of value) {
+      if (character >= "0" && character <= "9") {
+        result += character;
+      } else if (character === "-" && result.length === 0) {
+        result += character;
+      } else if (
+        (character === "." || character === ",")
+        && !separatorFound
+        && (!isNumberInput || character !== ",")
+      ) {
+        result += isNumberInput ? "." : character;
+        separatorFound = true;
+      }
+    }
+
+    return result;
+  }
+
+  function getSelection(input) {
+    try {
+      const start = input.selectionStart;
+      const end = input.selectionEnd;
+
+      if (typeof start === "number" && typeof end === "number") {
+        return { start, end };
+      }
+    } catch (ignored) {
+      return null;
+    }
+
+    return null;
+  }
+
+  function getInsertedText(event) {
+    if (typeof event.data === "string") {
+      return event.data;
+    }
+
+    const transfer = event.dataTransfer || event.clipboardData;
+    if (transfer && typeof transfer.getData === "function") {
+      const text = transfer.getData("text/plain");
+      if (text !== "") {
+        return text;
+      }
+    }
+
+    return null;
+  }
+
+  function handleNumericBeforeInput(event) {
+    const input = event.target;
+
+    if (
+      !isNumericField(input)
+      || !event.inputType
+      || !event.inputType.startsWith("insert")
+    ) {
+      return;
+    }
+
+    const insertedText = getInsertedText(event);
+    if (insertedText === null) {
+      return;
+    }
+
+    const selection = getSelection(input);
+
+    if (selection === null) {
+      if (sanitizeNumericValue(insertedText, input) !== insertedText) {
+        event.preventDefault();
+      }
+      return;
+    }
+
+    const candidate = input.value.slice(0, selection.start)
+      + insertedText
+      + input.value.slice(selection.end);
+
+    if (sanitizeNumericValue(candidate, input) !== candidate) {
+      event.preventDefault();
+    }
+  }
+
+  function handleNumericInput(event) {
+    const input = event.target;
+
+    if (!isNumericField(input)) {
+      return;
+    }
+
+    const currentValue = input.value;
+    const sanitizedValue = sanitizeNumericValue(currentValue, input);
+
+    if (sanitizedValue === currentValue) {
+      return;
+    }
+
+    const selection = getSelection(input);
+    let newStart = null;
+    let newEnd = null;
+
+    if (selection !== null) {
+      newStart = sanitizeNumericValue(
+        currentValue.slice(0, selection.start),
+        input
+      ).length;
+      newEnd = sanitizeNumericValue(
+        currentValue.slice(0, selection.end),
+        input
+      ).length;
+    }
+
+    input.value = sanitizedValue;
+
+    if (selection !== null) {
+      try {
+        input.setSelectionRange(newStart, newEnd);
+      } catch (ignored) {
+        return;
+      }
+    }
+  }
+
+  function parseStrictNumber(rawValue) {
+    const value = String(rawValue ?? "").trim();
+
+    if (
+      value.length === 0
+      || value.length > MAX_NUMBER_LENGTH
+      || !NUMBER_PATTERN.test(value)
+    ) {
       return null;
     }
 
@@ -44,8 +216,77 @@
     return Number.isFinite(number) ? number : null;
   }
 
+  function normalizeCompleteNumber(rawValue, input) {
+    let value = sanitizeNumericValue(String(rawValue ?? "").trim(), input);
+
+    if (value === "" || value === "-") {
+      return "";
+    }
+
+    const negative = value.startsWith("-");
+    let unsignedValue = negative ? value.slice(1) : value;
+
+    if (!/\d/.test(unsignedValue)) {
+      return "";
+    }
+
+    if (unsignedValue.startsWith(".") || unsignedValue.startsWith(",")) {
+      unsignedValue = "0" + unsignedValue;
+    }
+
+    if (unsignedValue.endsWith(".") || unsignedValue.endsWith(",")) {
+      unsignedValue = unsignedValue.slice(0, -1);
+    }
+
+    value = negative ? "-" + unsignedValue : unsignedValue;
+    return value;
+  }
+
+  function normalizeFormFields(form) {
+    form.querySelectorAll("input").forEach(input => {
+      if (isNumericField(input)) {
+        input.value = normalizeCompleteNumber(input.value, input);
+      }
+    });
+  }
+
+  function handleNumericBlur(event) {
+    const input = event.target;
+
+    if (!isNumericField(input)) {
+      return;
+    }
+
+    input.value = normalizeCompleteNumber(input.value, input);
+
+    if (pointForm && pointForm.contains(input)) {
+      validateForm(false);
+    }
+  }
+
   function isAllowedRadius(value) {
-    return ALLOWED_R.some(r => Math.abs(r - value) < 0.0000001);
+    return ALLOWED_R.some(radius => Math.abs(radius - value) <= EPSILON);
+  }
+
+  function isAllowedFormX(value) {
+    return ALLOWED_X.some(x => Math.abs(x - value) <= EPSILON);
+  }
+
+  function isWithinRadius(value, radius) {
+    return value >= -radius - EPSILON && value <= radius + EPSILON;
+  }
+
+  function isValidGraphPoint(x, y, radius) {
+    return Number.isFinite(x)
+      && Number.isFinite(y)
+      && Number.isFinite(radius)
+      && x >= X_MIN - EPSILON
+      && x <= X_MAX + EPSILON
+      && y >= Y_MIN - EPSILON
+      && y <= Y_MAX + EPSILON
+      && isAllowedRadius(radius)
+      && isWithinRadius(x, radius)
+      && isWithinRadius(y, radius);
   }
 
   function getChosenRadius() {
@@ -103,9 +344,13 @@
   }
 
   function setError(element, message) {
-    if (element) {
-      element.textContent = message;
+    if (!element) {
+      return;
     }
+
+    const text = String(message ?? "").trim();
+    element.textContent = text;
+    element.hidden = text.length === 0;
   }
 
   function validateForm(showErrors) {
@@ -114,44 +359,68 @@
     }
 
     let valid = true;
+    const selectedX = xInputs.filter(input => input.checked && !input.disabled);
+    const radius = getChosenRadius();
 
-    const selectedX = xInputs.filter(input => input.checked);
+    let xMessage = "";
 
-    if (selectedX.length !== 1) {
-      valid = false;
-      setError(
-        xError,
-        showErrors ? "Выберите ровно одно значение X." : ""
-      );
+    if (selectedX.length === 0) {
+      xMessage = "Выберите хотя бы одно значение X.";
+    } else if (selectedX.length > MAX_FORM_X_SELECTIONS) {
+      xMessage = "Выбрано слишком много значений X.";
     } else {
-      setError(xError, "");
+      const seenXValues = new Set();
+
+      for (const input of selectedX) {
+        const x = parseStrictNumber(input.value);
+
+        if (x === null || !isAllowedFormX(x)) {
+          xMessage = "Выберите допустимые значения X.";
+          break;
+        }
+
+        const normalizedX = x === 0 ? 0 : x;
+
+        if (seenXValues.has(normalizedX)) {
+          xMessage = "Значения X не должны повторяться.";
+          break;
+        }
+
+        seenXValues.add(normalizedX);
+
+        if (radius !== null && !isWithinRadius(x, radius)) {
+          xMessage = "Все выбранные значения X должны находиться в диапазоне [-R; R].";
+          break;
+        }
+      }
     }
+
+    if (xMessage) {
+      valid = false;
+    }
+
+    setError(xError, showErrors ? xMessage : "");
 
     const y = yInput ? parseStrictNumber(yInput.value) : null;
+    let yMessage = "";
 
     if (y === null) {
-      valid = false;
-      setError(
-        yError,
-        showErrors
-          ? "Введите корректное числовое значение Y."
-          : ""
-      );
-    } else if (y < Y_MIN || y > Y_MAX) {
-      valid = false;
-      setError(
-        yError,
-        showErrors ? "Y должен быть в диапазоне [-5; 3]." : ""
-      );
-    } else {
-      setError(yError, "");
+      yMessage = "Введите корректное числовое значение Y.";
+    } else if (y < Y_MIN - EPSILON || y > Y_MAX + EPSILON) {
+      yMessage = "Y должен быть в диапазоне [-5; 3].";
+    } else if (radius !== null && !isWithinRadius(y, radius)) {
+      yMessage = "Y должен находиться в диапазоне [-R; R].";
     }
 
-    const r = getChosenRadius();
-
-    if (r === null) {
+    if (yMessage) {
       valid = false;
-      setError(rError, showErrors ? "Выберите значение R." : "");
+    }
+
+    setError(yError, showErrors ? yMessage : "");
+
+    if (radius === null) {
+      valid = false;
+      setError(rError, showErrors ? "Выберите допустимое значение R." : "");
     } else {
       setError(rError, "");
     }
@@ -196,6 +465,7 @@
     ctx.fillRect(0, 0, width, height);
 
     //ctx.fillStyle = "rgba(35, 132, 245, 0.68)";
+    ctx.fillStyle = "rgba(35, 132, 245, 0.38)";
     ctx.strokeStyle = "#1269c7";
     ctx.lineWidth = 2;
 
@@ -377,18 +647,13 @@
     }
   }
 
+  document.addEventListener("beforeinput", handleNumericBeforeInput, true);
+  document.addEventListener("input", handleNumericInput, true);
+  document.addEventListener("blur", handleNumericBlur, true);
+
   if (pointForm) {
     xInputs.forEach(input => {
       input.addEventListener("change", () => {
-        // Checkbox, но для точки выбирается ровно один X.
-        if (input.checked) {
-          xInputs.forEach(other => {
-            if (other !== input) {
-              other.checked = false;
-            }
-          });
-        }
-
         validateForm(true);
       });
     });
@@ -398,7 +663,9 @@
     }
 
     radiusButtons.forEach(button => {
-      button.addEventListener("click", () => {
+      button.addEventListener("click", event => {
+        event.preventDefault();
+
         const value = button.dataset.r;
 
         if (radiusInput) {
@@ -421,6 +688,8 @@
     });
 
     pointForm.addEventListener("submit", event => {
+      normalizeFormFields(pointForm);
+
       if (!validateForm(true)) {
         event.preventDefault();
       }
@@ -445,7 +714,22 @@
         return;
       }
 
+      const graphXInput = document.getElementById("graphX");
+      const graphYInput = document.getElementById("graphY");
+      const graphRInput = document.getElementById("graphR");
+
+      if (!graphXInput || !graphYInput || !graphRInput) {
+        showStatus("Не найдены поля отправки координат точки.", "err");
+        return;
+      }
+
       const rect = canvas.getBoundingClientRect();
+
+      if (rect.width <= 0 || rect.height <= 0) {
+        showStatus("Не удалось определить координаты точки.", "err");
+        return;
+      }
+
       const px = (event.clientX - rect.left) * canvas.width / rect.width;
       const py = (event.clientY - rect.top) * canvas.height / rect.height;
       const metrics = getPlotMetrics(radius);
@@ -458,15 +742,26 @@
         return;
       }
 
-
       const roundedX = Math.round(x * 1000) / 1000;
       const roundedY = Math.round(y * 1000) / 1000;
 
-      document.getElementById("graphX").value = String(roundedX);
-      document.getElementById("graphY").value = String(roundedY);
-      document.getElementById("graphR").value = String(radius);
+      if (!isValidGraphPoint(roundedX, roundedY, radius)) {
+        showStatus(
+          "Точка должна находиться в диапазоне [-R; R] по обеим координатам.",
+          "warn"
+        );
+        return;
+      }
 
-      graphForm.submit();
+      graphXInput.value = String(roundedX);
+      graphYInput.value = String(roundedY);
+      graphRInput.value = String(radius);
+
+      if (typeof graphForm.requestSubmit === "function") {
+        graphForm.requestSubmit();
+      } else {
+        graphForm.submit();
+      }
     });
   }
 })();

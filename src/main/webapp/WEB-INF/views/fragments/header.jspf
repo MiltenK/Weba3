@@ -1,0 +1,32 @@
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<c:set var="styleFile" value="style0.css"/>
+<c:choose>
+    <c:when test="${param.theme eq '1'}">
+        <c:set var="styleFile" value="style1.css"/>
+    </c:when>
+    <c:when test="${param.theme eq '3'}">
+        <c:set var="styleFile" value="style3.css"/>
+    </c:when>
+</c:choose>
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Проверка попадания точки</title>
+    <link rel="stylesheet"
+          href="${pageContext.request.contextPath}/css/${styleFile}?v=20260613-1">
+    <script src="${pageContext.request.contextPath}/js/script.js?v=20260613-1"
+            defer></script>
+</head>
+<body>
+<header class="site-header">
+    <h1>Проверка попадания точки</h1>
+    <nav aria-label="Основная навигация">
+        <a href="${pageContext.request.contextPath}/controller">Главная</a>
+        <a href="${pageContext.request.contextPath}/controller?theme=0">Синий стиль</a>
+        <a href="${pageContext.request.contextPath}/controller?theme=1">Зелёный стиль</a>
+        <a href="${pageContext.request.contextPath}/controller?theme=3">Фиолетовый стиль</a>
+    </nav>
+</header>
