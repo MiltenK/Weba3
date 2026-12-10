@@ -25,4 +25,4 @@ public class TestAreaChecker {
     void testHit(double x, double y, double r, boolean expectedResult) {
         assertEquals(expectedResult, AreaChecker.isHit(x, y, r));
     }
-}
+}//
