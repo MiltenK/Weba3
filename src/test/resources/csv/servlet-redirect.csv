@@ -1,0 +1,4 @@
+contextPath,expectedRedirect
+/area-checker,/area-checker/controller
+/test,/test/controller
+"",/controller

@@ -1,0 +1,5 @@
+method,x,y,r,count,walEnabled,expectedPath
+GET,0,0,1,1,true,/WEB-INF/views/index.jsp
+POST,-1,-1,2,2,true,/WEB-INF/views/index.jsp
+GET,1,1,3,3,false,/WEB-INF/views/index.jsp
+POST,1,-1,2,4,false,/WEB-INF/views/index.jsp

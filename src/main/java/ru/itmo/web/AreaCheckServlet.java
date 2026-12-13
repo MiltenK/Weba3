@@ -143,11 +143,6 @@ public final class AreaCheckServlet extends HttpServlet {
                         "pointSearchComparison",
                         history.compareSearchStrategies(searchedPoint)
                 );
-
-                request.setAttribute(
-                        "submittedPointId",
-                        Long.toString(searchedPoint.getId())
-                );
                 request.setAttribute(
                         "submittedPointX",
                         Double.toString(searchedPoint.getX())
@@ -168,10 +163,6 @@ public final class AreaCheckServlet extends HttpServlet {
             request.setAttribute("validationError", exception.getMessage());
 
             if ("searchPoint".equals(action)) {
-                request.setAttribute(
-                        "submittedPointId",
-                        request.getParameter("pointId")
-                );
                 request.setAttribute(
                         "submittedPointX",
                         request.getParameter("pointX")
@@ -231,14 +222,10 @@ public final class AreaCheckServlet extends HttpServlet {
     }
 
     private Point parsePoint(HttpServletRequest request) {
-        long id = parseNonNegativeLong(
-                request.getParameter("pointId"),
-                "Введите корректный ID точки."
-        );
         double x = parseNumber(request.getParameter("pointX"));
         double y = parseNumber(request.getParameter("pointY"));
 
-        return new Point(id, x, y);
+        return new Point(0, x, y);
     }
 
     private long parseNonNegativeLong(String rawValue, String errorMessage) {

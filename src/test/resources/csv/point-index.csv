@@ -1,0 +1,8 @@
+id,x,y,r,hit,searchId,searchX,searchY,expected
+1,-1,-1,2,true,0,-1,-1,true
+2,1,1,2,false,999,1,1,true
+3,0,0,1,true,0,0,0,true
+4,1,2,3,false,4,2,2,false
+5,-1,-2,3,true,5,-1,-1,false
+6,1.5,-1.5,3,true,100,1.5,-1.5,true
+7,0,0,1,true,500,0,1,false

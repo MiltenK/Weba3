@@ -1,0 +1,5 @@
+action,expectedPoints,expectedSnapshots
+clear,0,3
+createSnapshot,1,3
+deleteAllSnapshots,1,0
+rollback,0,2

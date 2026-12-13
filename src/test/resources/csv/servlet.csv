@@ -1,0 +1,12 @@
+source,x,y,r,valid
+form,-1,-1,2,true
+form,1,1,2,true
+form,1.5,0,2,false
+form,5,0,3,false
+graph,1.5,-1,2,true
+graph,4,0,3,false
+graph,0,0,4,false
+form,0,abc,2,false
+form,0,0,0,false
+form,0,"1,5",2,true
+form,0,NaN,2,false

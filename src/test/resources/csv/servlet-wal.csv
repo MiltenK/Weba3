@@ -1,0 +1,5 @@
+parameter,expected
+true,true
+false,false
+TRUE,true
+FALSE,false

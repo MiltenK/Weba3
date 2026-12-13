@@ -3,7 +3,7 @@
 <section class="panel search-panel">
     <h2>Поиск точки по объекту Point</h2>
     <p>
-        Для поиска укажите ID, X и Y. Совпасть должны все поля объекта Point.
+        Для поиска укажите X и Y. ID не учитывается.
     </p>
 
     <form action="${pageContext.request.contextPath}/area-check"
@@ -15,17 +15,6 @@
                value="<c:out value='${param.theme}'/>">
 
         <div class="point-search-grid">
-            <div class="form-group">
-                <label for="pointSearchId">ID точки</label>
-                <input id="pointSearchId"
-                       name="pointId"
-                       type="number"
-                       min="0"
-                       step="1"
-                       required
-                       data-numeric
-                       value="<c:out value='${submittedPointId}'/>">
-            </div>
 
             <div class="form-group">
                 <label for="pointSearchX">X точки</label>
@@ -62,8 +51,7 @@
         </div>
 
         <form action="${pageContext.request.contextPath}/area-check"
-              method="post"
-              onsubmit="return confirm('Очистить список точек? Snapshots останутся доступными.');">
+              method="post">
             <input type="hidden"
                    name="theme"
                    value="<c:out value='${param.theme}'/>">
@@ -122,9 +110,6 @@
                                     <input type="hidden"
                                            name="theme"
                                            value="<c:out value='${param.theme}'/>">
-                                    <input type="hidden"
-                                           name="pointId"
-                                           value="<c:out value='${point.id}'/>">
                                     <input type="hidden"
                                            name="pointX"
                                            value="<c:out value='${point.x}'/>">
@@ -189,8 +174,7 @@
         <c:choose>
             <c:when test="${not empty snapshots}">
                 <form action="${pageContext.request.contextPath}/area-check"
-                      method="post"
-                      onsubmit="return confirm('Удалить все snapshots? Текущие точки останутся, но откат станет невозможен.');">
+                      method="post">
                     <input type="hidden"
                            name="theme"
                            value="<c:out value='${param.theme}'/>">
